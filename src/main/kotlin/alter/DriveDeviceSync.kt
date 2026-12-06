@@ -34,7 +34,9 @@ internal object DriveGoogleAuth {
     }
 }
 
-internal class DriveDeviceSync(private val store: Store) {
+internal class DriveDeviceSync(private val store: Store,
+    private val refreshGoogle: (String) -> JSONObject = DesktopAuth::refreshDrive,
+    private val credentials: ((String, String, String) -> String)? = if (WindowsIntegration.available) WindowsIntegration::driveCredential else null) {
     @Volatile var account: DriveAccount? = null
         private set
     @Volatile var enabled = false
@@ -44,8 +46,8 @@ internal class DriveDeviceSync(private val store: Store) {
     private val lock = Mutex()
     private val credentialProfile = SyncJson.hash(store.directory.toAbsolutePath().normalize().toString().toByteArray())
     suspend fun restore() = withContext(Dispatchers.IO) {
-        if (WindowsIntegration.available && DriveGoogleAuth.configured()) {
-            val raw = runCatching { WindowsIntegration.driveCredential("load", credentialProfile) }.getOrNull() ?: return@withContext
+        if (credentials != null && DriveGoogleAuth.configured()) {
+            val raw = runCatching { credentials.invoke("load", credentialProfile, "") }.getOrNull() ?: return@withContext
             val saved = JSONObject(raw)
             if (saved.optString("client") != googleDesktopClientId()) return@withContext
             val restored = DriveAccount(saved.getString("id"),saved.getString("email"),"",0,saved.getString("refresh"))
@@ -56,7 +58,7 @@ internal class DriveDeviceSync(private val store: Store) {
     fun connect(value: DriveAccount) {
         val owner = store.setting("drive_sync_owner")
         check(owner.isBlank() || owner == value.id) { "This workspace belongs to another Google account. Reconnect that account to sync." }
-        if (WindowsIntegration.available && value.refresh.isNotBlank()) WindowsIntegration.driveCredential("save",credentialProfile,
+        if (credentials != null && value.refresh.isNotBlank()) credentials.invoke("save",credentialProfile,
             JSONObject().put("id",value.id).put("email",value.email).put("refresh",value.refresh).put("client",googleDesktopClientId()).toString())
         account = value
         status = "Connected as ${value.email}. Enable sync to share this workspace."
@@ -71,7 +73,7 @@ internal class DriveDeviceSync(private val store: Store) {
         store.setting("drive_sync_enabled", value.toString(), true)
         if (!value) status = "Google Drive sync paused. Local data is kept."
     }
-    fun disconnect() { if (WindowsIntegration.available) WindowsIntegration.driveCredential("forget",credentialProfile)
+    fun disconnect() { credentials?.invoke("forget",credentialProfile, "")
         enabled = false; store.setting("drive_sync_enabled","false",true); account = null; status = "Google Drive disconnected. Local data is kept." }
     suspend fun sync() = lock.withLock { withContext(Dispatchers.IO) {
         var session = requireNotNull(account) { "Connect Google Drive first." }
@@ -82,14 +84,16 @@ internal class DriveDeviceSync(private val store: Store) {
             check(System.currentTimeMillis() < session.expires - 30000) { "Reconnect Google Drive to renew permission." }
             check(!Thread.currentThread().isInterrupted)
         }
-        if (enabled && System.currentTimeMillis() >= session.expires - 60000 && session.refresh.isNotBlank()) {
-            val token = DesktopAuth.refreshDrive(session.refresh)
-            check(account === session && enabled) { "Google Drive disconnected during renewal." }
-            session = session.copy(access = token.getString("access_token"), expires = System.currentTimeMillis() + token.getLong("expires_in").coerceIn(1,86400)*1000)
-            account = session
-        }
-        allowed(); status = "Syncing with Google Drive…"
         try {
+            if (enabled && System.currentTimeMillis() >= session.expires - 60000 && session.refresh.isNotBlank()) {
+                val token = try { refreshGoogle(session.refresh) }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { throw IllegalStateException("Google Drive access could not be renewed. Check your connection or reconnect Google Drive.", e) }
+                check(account === session && enabled) { "Google Drive disconnected during renewal." }
+                session = session.copy(access = token.getString("access_token"), expires = System.currentTimeMillis() + token.getLong("expires_in").coerceIn(1,86400)*1000)
+                account = session
+            }
+            allowed(); status = "Syncing with Google Drive…"
             val directory = store.directory.resolve("drive-sync").resolve(SyncJson.hash(session.id.toByteArray())).toFile()
             val checkpoint = SyncCheckpoint(File(directory, "checkpoint.json"))
             val blobs = SyncBlobs(File(directory, "media"))

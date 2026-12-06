@@ -1,5 +1,9 @@
 # Alter desktop product goal
 
+## Direct Drive renewal feedback
+
+Automatic Drive sync now replaces stale success text when authorization renewal fails or permission expires. It keeps local records and shows retry/reconnect guidance. This direct Drive path uses a public desktop registration with PKCE; Google's current native-app guide marks its client secret optional. The separate Firebase/GitHub identity flows described below are unchanged. Live consent, renewal and Windows vault acceptance still require owner configuration/hardware. Project workspace UX is awaiting owner clarification.
+
 ## Direct Google Drive sync — 6 December 2026
 
 [Same-account Drive sync](GOOGLE_DRIVE_DEVICE_SYNC.md) is separate from the Firebase/provider identity path below and from the read-only Drive plugin. Personal data uses the user's private Drive app-data space. Source integration and host fixtures do not prove live authorization, native Credential Manager persistence or multi-device acceptance. Windows project-workspace scope remains incomplete.

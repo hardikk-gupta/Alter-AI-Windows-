@@ -1,5 +1,9 @@
 # Delivery plan
 
+## Drive authorization feedback — 6 December 2026
+
+Windows now reports failed token renewal and expired permission in the visible sync status, including automatic attempts, while keeping local data intact. Its maintained suite passes 35 tests with two hardware/package skips (37 total). Google documents the desktop client secret as optional; the installed Drive path uses the packaged public Client ID. See docs/GOOGLE_DRIVE_DEVICE_SYNC.md. No live authorization was performed. The owner must still configure the shared Google project and clarify whether projects belong on the phone or Personal sync ships first; no project-workspace behavior was changed while that decision is pending.
+
 ## Cross-platform metadata follow-up — 6 December 2026
 
 Validation: 35 maintained Windows tests, 33 passed and two hardware/package skips, no failures/errors. Android source finish passed 293 tests; eight Python tooling tests passed. No new UI, live Google, native vault or hardware check.

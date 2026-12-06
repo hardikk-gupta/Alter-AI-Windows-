@@ -107,3 +107,17 @@ Markdown review accounting (inventory checked for metadata/sync impact; unrelate
 Updated: AGENTS.md, CHANGES.md, PLANS.md, PROJECT.md, README.md, docs/ANDROID_PARITY.md, docs/GOOGLE_DRIVE_DEVICE_SYNC.md.
 
 Reviewed without applicable change: DESIGN_SYSTEM.md, design/README.md, docs/DESKTOP_PRODUCT_GOAL.md, docs/WINDOWS_MODELS.md, src/main/resources/ALTER_INSTRUCTIONS.md.
+
+## 6 December 2026 — Authorization feedback and setup clarification
+
+Windows source: renewal/expiry checks now run inside the sync error handler. Failed automatic renewal updates the visible status with safe retry/reconnect guidance instead of retaining old success/connected text; local records and enablement are kept. Provider errors are not printed as tokens/JSON. A narrow injectable renewal/vault boundary lets host tests exercise failure without Google access or real Credential Manager writes. Existing production OAuth/vault defaults remain.
+
+Validation: Windows maintained suite passed 35 tests with two hardware/package skips (37 total), zero failures/errors. New tests cover failed renewal with local-note preservation and expired permission without a refresh token. Android runtime/source is unchanged from 47132b6; its last 293-test source validation remains the evidence, not a new Android test run. No new UI layout, native vault, real Google, APK, installer or release check. Google's official desktop OAuth guide was read: client_secret is optional for both exchange and refresh; setup docs now state that the installed Drive path needs its packaged public Client ID. No real project/client registration or login was performed.
+
+Goal remains active and PARTIAL/BLOCKED on owner Google configuration/live phone-PC acceptance. A product clarification is pending: separate project workspaces on the phone versus Personal-only initial scope. Project code/UI was not changed while awaiting that choice. Draft PR publication remains unapproved and was not retried. Source pickup baselines: Android 47132b6, Windows 580153b.
+
+Markdown review accounting for authorization/setup scope:
+
+Updated: CHANGES.md, PLANS.md, PROJECT.md, README.md, docs/DESKTOP_PRODUCT_GOAL.md, docs/GOOGLE_DRIVE_DEVICE_SYNC.md.
+
+Reviewed without applicable changes (existing unrelated/runtime/model/design/historical guidance retained): AGENTS.md, DESIGN_SYSTEM.md, design/README.md, docs/ANDROID_PARITY.md, docs/WINDOWS_MODELS.md, src/main/resources/ALTER_INSTRUCTIONS.md.

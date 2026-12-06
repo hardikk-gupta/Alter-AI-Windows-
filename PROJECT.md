@@ -1,5 +1,9 @@
 # Project and framework decision
 
+## Drive authorization feedback — 6 December 2026
+
+Windows now reports failed token renewal and expired permission in the visible sync status, including automatic attempts, while keeping local data intact. Its maintained suite passes 35 tests with two hardware/package skips (37 total). Google documents the desktop client secret as optional; the installed Drive path uses the packaged public Client ID. See docs/GOOGLE_DRIVE_DEVICE_SYNC.md. No live authorization was performed. The owner must still configure the shared Google project and clarify whether projects belong on the phone or Personal sync ships first; no project-workspace behavior was changed while that decision is pending.
+
 ## Cross-platform metadata follow-up — 6 December 2026
 
 The Drive Personal-workspace adapter now carries unrecognized card/chat/message/memory fields through Android edits and restarts. Windows note provenance and chat Favorites/Archive travel between PCs; phones preserve those fields without introducing a new phone UI. Optimistic edit checks compare the original local snapshot, so newly downloaded metadata is not mistaken for an intervening local edit. Source integration remains partial overall: shared Google OAuth setup, real multi-device acceptance, project workspaces and rich-data UI parity are still outstanding. See docs/GOOGLE_DRIVE_DEVICE_SYNC.md.
