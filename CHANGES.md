@@ -93,3 +93,17 @@ Markdown review accounting for sync impact:
 Updated: AGENTS.md, CHANGES.md, DESIGN_SYSTEM.md, PLANS.md, PROJECT.md, README.md, docs/ANDROID_PARITY.md, docs/DESKTOP_PRODUCT_GOAL.md, docs/GOOGLE_DRIVE_DEVICE_SYNC.md.
 
 Reviewed without applicable changes (unrelated/runtime/model/license/historical scope retained): design/README.md, docs/WINDOWS_MODELS.md, src/main/resources/ALTER_INSTRUCTIONS.md.
+
+## 6 December 2026 — Metadata compatibility continuation
+
+Implemented: Android carries opaque card/chat/message/memory fields through native edits and checkpoint restart, using current replica values for foreign metadata. Windows transfers record provenance and Favorites/Archive, including explicit true-to-false updates. Incoming foreign metadata does not falsely trigger the local-edit guard: both adapters compare the pre-merge export view. Reuses existing Room7 and desktop tables; no UI, credentials, permissions, model or protocol-version change. No external account was accessed.
+
+Validation: Android source-only finish passed compilation, 293 host tests (zero failures/errors/skips) and credential-free configuration; eight Python tooling tests passed. Windows maintained suite: 35 total, 33 pass and two hardware/package skips, zero failures/errors. New Room and SQLite fixtures cover edits, restart, newer foreign metadata, conversation options and native message identity. A failing intermediate metadata fixture exposed the incorrect optimistic guard; focused and full re-runs passed after the fix. Shared alter.sync source copies are unchanged. Lint and visual acceptance were not repeated for this non-UI change.
+
+Status: metadata source work TESTED on host. Goal remains active and overall PARTIAL/BLOCKED on shared Google project/OAuth registration and real phone/Windows acceptance; separate project-workspace and rich-data scope remain incomplete. Draft PRs remain pending owner permission; no attempt was made to bypass the previous approval rejection. No APK, installer, merge or release. Source pickup baselines: Android f714ff8, Windows c1bf8a8. Next: configure the existing Google setup, verify live multi-device flows, complete remaining platform scope.
+
+Markdown review accounting (inventory checked for metadata/sync impact; unrelated history/provenance/runtime guidance preserved):
+
+Updated: AGENTS.md, CHANGES.md, PLANS.md, PROJECT.md, README.md, docs/ANDROID_PARITY.md, docs/GOOGLE_DRIVE_DEVICE_SYNC.md.
+
+Reviewed without applicable change: DESIGN_SYSTEM.md, design/README.md, docs/DESKTOP_PRODUCT_GOAL.md, docs/WINDOWS_MODELS.md, src/main/resources/ALTER_INSTRUCTIONS.md.

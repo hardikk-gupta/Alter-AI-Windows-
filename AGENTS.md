@@ -1,5 +1,9 @@
 # Windows development instructions
 
+## Drive metadata preservation
+
+Native sync adapters must retain opaque fields they cannot edit, including fields inside chat messages. Preserve conversation Favorites/Archive and record provenance on Windows. Compare optimistic local-edit guards against the pre-merge export view; foreign metadata from a newly merged replica is not evidence of a concurrent local edit. Do not interpret carried metadata as tool permissions or runtime instructions.
+
 ## Google Drive device sync — 6 December 2026
 
 The designer authorizes same-account data sync with Android in addition to the existing source notification policy. Read docs/GOOGLE_DRIVE_DEVICE_SYNC.md. Keep `alter.sync` sources identical to Android, retain unsupported Android fields, preserve causal conflict copies/tombstones and stable native-message mappings, and never sync credentials, native tool permissions or model weights. Google refresh tokens use the Drive-specific Windows Credential Manager target; OpenAI credentials stay separate. Windows project scope and native Android rich-data parity remain incomplete and must not be claimed as delivered.

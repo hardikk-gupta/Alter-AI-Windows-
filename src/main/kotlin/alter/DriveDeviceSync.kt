@@ -120,21 +120,28 @@ internal class DriveDeviceSync(private val store: Store) {
     } }
 }
 
-internal fun Store.syncExport(state: SyncCheckpoint, blobs: SyncBlobs): Map<String, JSONObject> = synchronized(this) {
+internal fun Store.syncExport(state: SyncCheckpoint, blobs: SyncBlobs,
+    retained: Map<String, JSONObject> = state.applied + state.replica.materialize()): Map<String, JSONObject> = synchronized(this) {
     // Unsupported Android data remains portable and intact, including canvas fields and memory records.
-    val result = state.applied.filterKeys { !it.startsWith("card/") && !it.startsWith("chat/") }.toMutableMap()
+    val options = threads().associateBy { it.id }
+    val result = retained.filterKeys { !it.startsWith("card/") && !it.startsWith("chat/") }.toMutableMap()
     db.createStatement().use { s -> s.executeQuery("SELECT * FROM cards").use { r -> while (r.next()) {
         val key = state.key("card", r.getLong("id").toString())
-        val value = JSONObject(state.applied[key]?.toString() ?: "{}")
+        val value = JSONObject(retained[key]?.toString() ?: "{}")
         value.put("type", r.getString("type")).put("rawInput", r.getString("rawInput")).put("processedContent", r.getString("processedContent"))
             .put("timestamp", r.getLong("timestamp")).put("isDeleted", r.getBoolean("isDeleted"))
             .put("deletedTimestamp", r.getObject("deletedTimestamp") ?: JSONObject.NULL)
+        if (key !in retained || value.has("source")) value.put("source", r.getString("source"))
         for (field in listOf("mediaPath", "canvasData")) if (!value.has(field)) value.put(field, JSONObject.NULL)
         if (!value.has("personalNotes")) value.put("personalNotes", "")
         result[key] = blobs.portable(value, listOf(directory.toFile()))
     } } }
     db.createStatement().use { s -> s.executeQuery("SELECT DISTINCT threadId FROM messages ORDER BY threadId").use { threads -> while (threads.next()) {
         val id = threads.getLong(1); val key = state.key("chat", id.toString()); val messages = JSONArray()
+        val prior = retained[key]
+        val oldMessages = prior?.optJSONArray("messages")?.let { array ->
+            (0 until array.length()).associate { i -> array.getJSONObject(i).let { it.getString("id") to it } }
+        }.orEmpty()
         db.prepareStatement("SELECT * FROM messages WHERE threadId=? ORDER BY timestamp,id").use { query -> query.setLong(1,id)
             query.executeQuery().use { r -> while (r.next()) {
                 val sender = r.getString("sender")
@@ -142,21 +149,27 @@ internal fun Store.syncExport(state: SyncCheckpoint, blobs: SyncBlobs): Map<Stri
                     val native = r.getLong("id").toString()
                     val messageId = state.ids.optString("message:$native").ifBlank { UUID.randomUUID().toString().also { state.ids.put("message:$native", it) } }
                     state.ids.put("remote-message:$key:$messageId", native)
-                    messages.put(JSONObject().put("id", messageId).put("sender", if (sender == "user") "USER" else "AI")
+                    messages.put(JSONObject(oldMessages[messageId]?.toString() ?: "{}").put("id", messageId).put("sender", if (sender == "user") "USER" else "AI")
                         .put("text", r.getString("text")).put("timestamp", r.getLong("timestamp")))
                 }
             } }
         }
         val ordered = JSONArray((0 until messages.length()).map { messages.getJSONObject(it) }.sortedWith(compareBy<JSONObject> { it.getLong("timestamp") }.thenBy { it.getString("id") }))
-        if (messages.length() > 0) result[key] = JSONObject().put("title", state.applied[key]?.optString("title") ?: messages.getJSONObject(0).getString("text").take(90))
-            .put("timestamp", state.applied[key]?.optLong("timestamp") ?: messages.getJSONObject(0).getLong("timestamp")).put("messages", ordered)
+        if (messages.length() > 0) {
+            val value = JSONObject(prior?.toString() ?: "{}").put("title", prior?.optString("title") ?: messages.getJSONObject(0).getString("text").take(90))
+                .put("timestamp", prior?.optLong("timestamp") ?: messages.getJSONObject(0).getLong("timestamp")).put("messages", ordered)
+            val thread = options[id]
+            if (prior == null || value.has("favorite") || thread?.favorite == true) value.put("favorite", thread?.favorite ?: false)
+            if (prior == null || value.has("archived") || thread?.archived == true) value.put("archived", thread?.archived ?: false)
+            result[key] = value
+        }
     } } }
     result["preference/theme"] = JSONObject().put("value", when(setting("theme", "Pitch Black")) { "Light" -> "light"; "System" -> "system"; else -> "dark" })
     result
 }
 
 internal fun Store.syncApply(state: SyncCheckpoint, blobs: SyncBlobs, before: Map<String, JSONObject>, values: Map<String, JSONObject>, allowed: () -> Unit) = synchronized(this) {
-    require(SyncJson.canonical(JSONObject(syncExport(state,blobs))) == SyncJson.canonical(JSONObject(before))) { "Local data changed while syncing; retry to keep the edit." }
+    require(SyncJson.canonical(JSONObject(syncExport(state,blobs,before))) == SyncJson.canonical(JSONObject(before))) { "Local data changed while syncing; retry to keep the edit." }
     val reverse = state.ids.keys().asSequence().filter { it.startsWith("card:") || it.startsWith("chat:") }.associate { state.ids.getString(it) to it }.toMutableMap()
     fun local(key: String): Long = reverse[key]?.substringAfter(':')?.toLong() ?: run {
         val kind = key.substringBefore('/'); val table = if (kind == "card") "cards" else "messages"
@@ -172,19 +185,21 @@ internal fun Store.syncApply(state: SyncCheckpoint, blobs: SyncBlobs, before: Ma
         v.getString("rawInput"); v.getString("processedContent"); v.getLong("timestamp"); v.getBoolean("isDeleted")
     }
     values.filterKeys { it.startsWith("chat/") }.values.forEach { v -> val a = v.getJSONArray("messages")
+        for (flag in listOf("favorite", "archived")) if (v.has(flag)) require(v.get(flag) is Boolean) { "Invalid conversation state." }
         v.getString("title"); v.getLong("timestamp"); for (i in 0 until a.length()) { val m = a.getJSONObject(i)
             require(m.getString("sender") in setOf("USER", "AI")); m.getString("id"); m.getString("text"); m.getLong("timestamp") }
     }
+    val existingOptions = threads().associateBy { it.id }
     allowed(); db.autoCommit = false
     try {
         values.filterKeys { it.startsWith("card/") }.forEach { (key,value) ->
             val v = blobs.localize(value)
             db.prepareStatement("""INSERT INTO cards(id,type,rawInput,processedContent,timestamp,isDeleted,deletedTimestamp,source) VALUES(?,?,?,?,?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET type=excluded.type,rawInput=excluded.rawInput,processedContent=excluded.processedContent,
-                timestamp=excluded.timestamp,isDeleted=excluded.isDeleted,deletedTimestamp=excluded.deletedTimestamp""").use { s ->
+                timestamp=excluded.timestamp,isDeleted=excluded.isDeleted,deletedTimestamp=excluded.deletedTimestamp,source=excluded.source""").use { s ->
                 s.setLong(1, local(key)); s.setString(2,v.getString("type")); s.setString(3,v.getString("rawInput")); s.setString(4,v.getString("processedContent"))
                 s.setLong(5,v.getLong("timestamp")); s.setBoolean(6,v.getBoolean("isDeleted")); s.setObject(7,if(v.isNull("deletedTimestamp")) null else v.getLong("deletedTimestamp"))
-                s.setString(8,"Google Drive"); s.executeUpdate()
+                s.setString(8, v.optString("source").takeIf { it.isNotBlank() } ?: "Google Drive"); s.executeUpdate()
             }
         }
         values.filterKeys { it.startsWith("card/") }.forEach { (key, value) ->
@@ -197,6 +212,8 @@ internal fun Store.syncApply(state: SyncCheckpoint, blobs: SyncBlobs, before: Ma
         } else if (key.startsWith("chat/")) db.prepareStatement("DELETE FROM messages WHERE threadId=?").use { s -> s.setLong(1,local(key)); s.executeUpdate() } }
         values.filterKeys { it.startsWith("chat/") }.forEach { (key,v) ->
             val thread = local(key); val array = v.getJSONArray("messages")
+            val existing = existingOptions[thread]
+            updateThread(ChatThread(thread, v.getString("title"), v.optBoolean("favorite", existing?.favorite ?: false), v.optBoolean("archived", existing?.archived ?: false)))
             for (i in 0 until array.length()) {
                 val m = array.getJSONObject(i); val marker = "remote-message:$key:${m.getString("id")}"
                 val native = state.ids.optString(marker).toLongOrNull()

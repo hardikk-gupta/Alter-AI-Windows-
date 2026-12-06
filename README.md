@@ -1,5 +1,9 @@
 # Alter for Windows
 
+## Cross-platform metadata follow-up — 6 December 2026
+
+The Drive Personal-workspace adapter now carries unrecognized card/chat/message/memory fields through Android edits and restarts. Windows note provenance and chat Favorites/Archive travel between PCs; phones preserve those fields without introducing a new phone UI. Optimistic edit checks compare the original local snapshot, so newly downloaded metadata is not mistaken for an intervening local edit. Source integration remains partial overall: shared Google OAuth setup, real multi-device acceptance, project workspaces and rich-data UI parity are still outstanding. See docs/GOOGLE_DRIVE_DEVICE_SYNC.md.
+
 ## Google Drive device sync — 6 December 2026
 
 The active goal is same-account Android ↔ Windows data sync in the user's own Google Drive. The initial **Personal workspace** integration is on `codex/google-drive-device-sync`: stable record keys, causal merging/conflict copies, verified media, explicit opt-in/pause, foreground/background retries and direct Google authorization. Existing Firestore and ZIP backup remain. See [setup, protocol and remaining scope](docs/GOOGLE_DRIVE_DEVICE_SYNC.md). Live Google configuration/acceptance is BLOCKED; Windows project databases and full rich-data UI parity remain PARTIAL. No current release contains these branch-only changes.

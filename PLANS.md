@@ -1,6 +1,12 @@
 # Delivery plan
 
-## Verified checkpoint — Drive source integration
+## Cross-platform metadata follow-up — 6 December 2026
+
+Validation: 35 maintained Windows tests, 33 passed and two hardware/package skips, no failures/errors. Android source finish passed 293 tests; eight Python tooling tests passed. No new UI, live Google, native vault or hardware check.
+
+The Drive Personal-workspace adapter now carries unrecognized card/chat/message/memory fields through Android edits and restarts. Windows note provenance and chat Favorites/Archive travel between PCs; phones preserve those fields without introducing a new phone UI. Optimistic edit checks compare the original local snapshot, so newly downloaded metadata is not mistaken for an intervening local edit. Source integration remains partial overall: shared Google OAuth setup, real multi-device acceptance, project workspaces and rich-data UI parity are still outstanding. See docs/GOOGLE_DRIVE_DEVICE_SYNC.md.
+
+## Initial Drive source checkpoint (before metadata follow-up)
 
 Maintained suite: 34 tests, 32 passed and two existing hardware/package skips, zero failures/errors. The native Windows helper and live Google project have not been tested from Linux. A temporary headless Compose capture failed natively (134); maintained tests passed after removing that temporary harness. Complete OAuth and actual Windows/phone acceptance, project databases and rich-data UI parity before closing the active goal. No installer release.
 

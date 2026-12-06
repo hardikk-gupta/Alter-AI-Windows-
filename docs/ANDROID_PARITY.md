@@ -1,5 +1,9 @@
 # Android parity ledger
 
+## Metadata round trip
+
+The additive Drive v1 adapter transfers note provenance and chat Favorites/Archive between PCs. Android retains those fields, plus future card/chat/message/memory fields, through phone edits/restart without adding desktop controls to the phone. Pre-merge local views keep incoming foreign details from triggering the optimistic edit guard. This improves persistence compatibility; project-workspace and rich editor/UI parity remain incomplete.
+
 ## Drive sync adapter — 6 December 2026
 
 Android baseline reviewed at merged main `fb27355`. The new [Drive Personal-workspace adapter](GOOGLE_DRIVE_DEVICE_SYNC.md) transfers logical cards/chats/media and retains unsupported Android fields/memories. Stable message IDs prevent duplicate imports; native SQLite stays independent of Room. Separate Windows project databases, rich-canvas editing and live Google/Windows acceptance remain pending. No source-code notification automation or model sharing is enabled.
