@@ -140,6 +140,16 @@ private fun AlterApp(store: Store, active: Boolean, preview: String?, catalog: S
     var requestedPlugin by remember { mutableStateOf<String?>(if (preview == "plugin-connect") "Figma Desktop" else null) }
     var theme by remember { mutableStateOf(store.setting("theme", "Pitch Black")) }
     var reducedMotion by remember { mutableStateOf(store.setting("reducedMotion", "false").toBoolean()) }
+    val driveSync = remember(catalog) { DriveDeviceSync(catalog) }
+    LaunchedEffect(driveSync) {
+        try { driveSync.restore() } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Reconnect explicitly if secure sign-in is unavailable. */ }
+        while (true) {
+            delay(30_000)
+            if (driveSync.enabled) try { driveSync.sync() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { /* Status remains available in Google Drive sync. */ }
+        }
+    }
     var cards by remember { mutableStateOf(store.cards()) }
     var threads by remember { mutableStateOf(store.threads()) }
     var threadId by remember { mutableStateOf(threads.firstOrNull { !it.archived }?.id) }
@@ -153,6 +163,12 @@ private fun AlterApp(store: Store, active: Boolean, preview: String?, catalog: S
     var error by remember { mutableStateOf<String?>(null) }
     var prompt by remember { mutableStateOf("") }
     var generation by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(store) {
+        while (true) {
+            delay(2000)
+            if (generation == null) { cards = store.cards(); threads = store.threads(); messages = threadId?.let(store::messages).orEmpty() }
+        }
+    }
     val native = remember { NativeModels() }
     val recorder = remember { VoiceRecorder() }
     DisposableEffect(Unit) { onDispose { native.close(); recorder.close() } }
@@ -453,7 +469,7 @@ private fun AlterApp(store: Store, active: Boolean, preview: String?, catalog: S
         }
         Surface(Modifier.fillMaxSize(), color = colors.background) {
             val content = cards.filter { card -> when (destination) {
-                Destination.Memories -> card.type == "text"
+                Destination.Memories -> card.type in setOf("text", "audio", "image", "pdf")
                 Destination.Notes -> card.type == "note"
                 Destination.Upcoming -> card.type == "upcoming"
                 else -> true
@@ -483,7 +499,7 @@ private fun AlterApp(store: Store, active: Boolean, preview: String?, catalog: S
                         { openThread(it); if (compact) sidebar = false }, canSwitch,
                         { pluginsFromChat = false; settings = it; if (compact) sidebar = false },
                         { thread -> attempt { store.updateThread(thread); threads = store.threads() } },
-                        remember(cards) { mapOf(Destination.Memories to cards.count { it.type == "text" },
+                        remember(cards) { mapOf(Destination.Memories to cards.count { it.type in setOf("text", "audio", "image", "pdf") },
                             Destination.Upcoming to cards.count { it.type == "upcoming" }, Destination.Notes to cards.count { it.type == "note" }) },
                         { destination = it; settings = null; search = ""; if (compact) sidebar = false }, installed.count { it.value })
                 }
@@ -784,7 +800,7 @@ private fun AlterApp(store: Store, active: Boolean, preview: String?, catalog: S
                                     Text("Hold Ctrl + Alt + Space anywhere to dictate into Alter")
                                 }
                             }
-                            "Backup & account" -> AccountPanel(account, changeAccount)
+                            "Backup & account" -> AccountPanel(account, changeAccount, driveSync)
                             "About" -> {
                                 Text("About Alter", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                                 Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(18.dp))
@@ -964,7 +980,7 @@ private fun HomeContent(cards: List<AlterCard>, latest: RunEntry?, recentProject
 private fun EntryCard(card: AlterCard, onEdit: () -> Unit, onDelete: () -> Unit, onComplete: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(18.dp))
-        .border(1.dp, colors.outline, RoundedCornerShape(18.dp)).clickable(onClick = onEdit).padding(19.dp),
+        .border(1.dp, colors.outline, RoundedCornerShape(18.dp)).clickable(enabled = card.type in setOf("text", "note", "upcoming"), onClick = onEdit).padding(19.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(when(card.type) { "note" -> "NOTE"; "upcoming" -> "TASK"; else -> "MEMORY" },
@@ -982,7 +998,13 @@ private fun EntryCard(card: AlterCard, onEdit: () -> Unit, onDelete: () -> Unit,
                 color = colors.onSurface.copy(alpha = .77f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onEdit) { Text("Edit") }
+            card.mediaPath?.let { path ->
+                val attachment = java.io.File(path)
+                val safe = attachment.isFile && attachment.canonicalPath.startsWith(defaultDataDirectory().toFile().canonicalPath + java.io.File.separator) &&
+                    attachment.extension.lowercase() in setOf("png", "jpg", "jpeg", "webp", "gif", "pdf", "wav", "mp3", "m4a", "ogg", "aac", "flac")
+                if (safe) TextButton(onClick = { runCatching { java.awt.Desktop.getDesktop().open(attachment) } }) { Text("Open attachment") }
+            }
+            if (card.type in setOf("text", "note", "upcoming")) TextButton(onClick = onEdit) { Text("Edit") }
             IconButton(onClick = onDelete) { Icon(AlterIcons.Trash, "Delete entry", Modifier.size(18.dp)) }
         }
     }

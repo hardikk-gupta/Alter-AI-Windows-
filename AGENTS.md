@@ -1,5 +1,9 @@
 # Windows development instructions
 
+## Google Drive device sync — 6 December 2026
+
+The designer authorizes same-account data sync with Android in addition to the existing source notification policy. Read docs/GOOGLE_DRIVE_DEVICE_SYNC.md. Keep `alter.sync` sources identical to Android, retain unsupported Android fields, preserve causal conflict copies/tombstones and stable native-message mappings, and never sync credentials, native tool permissions or model weights. Google refresh tokens use the Drive-specific Windows Credential Manager target; OpenAI credentials stay separate. Windows project scope and native Android rich-data parity remain incomplete and must not be claimed as delivered.
+
 Hardikk is the designer and final product decision maker. Read README.md, PROJECT.md, DESIGN_SYSTEM.md, PLANS.md, CHANGES.md, docs/ANDROID_PARITY.md and upstream/android.lock.json before changes. The attached WINDOWS_HANDOFF.md is product context; the user's latest explicit instructions take precedence.
 
 Use this isolated checkout. Do not create a Git worktree unless explicitly requested. Inspect git status before editing; preserve existing work. Android is a separate reference repository. Fetch merged main, inspect differences and record the reviewed exact SHA before adopting updates. Never copy Android services, signing tasks, .git, automation metadata, personal records or credentials.

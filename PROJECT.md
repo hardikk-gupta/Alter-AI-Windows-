@@ -1,5 +1,9 @@
 # Project and framework decision
 
+## Google Drive device sync — 6 December 2026
+
+The active goal is same-account Android ↔ Windows data sync in the user's own Google Drive. The initial **Personal workspace** integration is on `codex/google-drive-device-sync`: stable record keys, causal merging/conflict copies, verified media, explicit opt-in/pause, foreground/background retries and direct Google authorization. Existing Firestore and ZIP backup remain. See [setup, protocol and remaining scope](docs/GOOGLE_DRIVE_DEVICE_SYNC.md). Live Google configuration/acceptance is BLOCKED; Windows project databases and full rich-data UI parity remain PARTIAL. No current release contains these branch-only changes.
+
 ## Source
 
 Canonical product reference: hardikk-gupta/ALTER-AI-code-base, merged main at `0bda3d8583d1f53b6f305e1eeb22628c17a08e66`, matching the 25 October handoff baseline. Inspected native boundaries, card entity/parser, UI card composition/theme/nav, river simulation/renderer, model manifest, runtime personality, voice and backup documentation. Selected source hashes and destinations are in upstream/android.lock.json. Android documentation has superseded sections: current AGENTS corrections/source take precedence over old mandatory-APK instructions.

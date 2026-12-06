@@ -46,6 +46,17 @@ internal object WindowsIntegration {
         } finally { process.destroy() }
     }
 
+    fun driveCredential(operation: String, profile: String, input: String = ""): String {
+        require(operation in setOf("save", "load", "forget") && profile.matches(Regex("[a-f0-9]{64}")))
+        val process = ProcessBuilder(program.toString(), "drive-$operation", profile).start()
+        return try {
+            val output = java.util.concurrent.CompletableFuture.supplyAsync { process.inputStream.bufferedReader().use { it.readText() } }
+            process.outputStream.use { it.write(input.toByteArray(Charsets.UTF_8)) }
+            check(process.waitFor(12, java.util.concurrent.TimeUnit.SECONDS) && process.exitValue() == 0) { "Windows Credential Manager could not access Google Drive sign-in." }
+            output.get(2, java.util.concurrent.TimeUnit.SECONDS)
+        } finally { process.destroyForcibly() }
+    }
+
     suspend fun watchShortcut(event: suspend (String) -> Unit) = coroutineScope {
         val process = ProcessBuilder(program.toString(), "shortcut", ProcessHandle.current().pid().toString()).start()
         try {

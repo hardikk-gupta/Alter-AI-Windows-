@@ -64,3 +64,14 @@ if (System.getProperty("os.name").startsWith("Windows")) {
         }
     }
 }
+
+// The installed app needs only this public registration ID. No OAuth tokens/secrets are packaged.
+val googleDriveClientId = providers.environmentVariable("ALTER_GOOGLE_DESKTOP_CLIENT_ID").orElse("")
+tasks.processResources {
+    inputs.property("alterGoogleDriveClientId", googleDriveClientId)
+    doLast {
+        val client = googleDriveClientId.get()
+        require(client.isEmpty() || client.matches(Regex("[A-Za-z0-9._-]+[.]apps[.]googleusercontent[.]com")))
+        destinationDir.resolve("alter-google-oauth.json").writeText("{\"clientId\":\"$client\"}")
+    }
+}

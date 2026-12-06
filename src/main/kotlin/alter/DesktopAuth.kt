@@ -71,7 +71,7 @@ internal object DesktopAuth {
         return (keys + "ALTER_FIREBASE_WEB_API_KEY").all { !System.getenv(it).isNullOrBlank() }
     }
 
-    private fun config(key: String) = System.getenv(key)?.takeIf(String::isNotBlank)
+    private fun config(key: String) = (if (key == "ALTER_GOOGLE_DESKTOP_CLIENT_ID") googleDesktopClientId() else System.getenv(key))?.takeIf(String::isNotBlank)
         ?: error("The desktop release needs $key configured.")
     private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8)
     private fun form(vararg values: Pair<String, String>) = values.joinToString("&") { (k,v) -> "${encode(k)}=${encode(v)}" }
@@ -90,9 +90,9 @@ internal object DesktopAuth {
         return JSONObject(result.body())
     }
 
-    private suspend fun browserGrant(scopes: String, spotify: Boolean = false, figma: FigmaAuthorization? = null): JSONObject {
+    private suspend fun browserGrant(scopes: String, spotify: Boolean = false, figma: FigmaAuthorization? = null, offline: Boolean = false): JSONObject {
         val client = figma?.clientId ?: config(if (spotify) "ALTER_SPOTIFY_CLIENT_ID" else "ALTER_GOOGLE_DESKTOP_CLIENT_ID")
-        val secret = if (spotify || figma != null) null else config("ALTER_GOOGLE_DESKTOP_CLIENT_SECRET")
+        val secret = if (spotify || figma != null) null else System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_SECRET")?.takeIf(String::isNotBlank)
         val state = random()
         val verifier = random()
         val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
@@ -101,6 +101,7 @@ internal object DesktopAuth {
         try {
             val params = mutableListOf("client_id" to client, "redirect_uri" to redirect, "response_type" to "code",
                 "state" to state, "code_challenge" to challenge, "code_challenge_method" to "S256")
+            if (offline) { params.add("access_type" to "offline"); params.add("prompt" to "consent") }
             if (scopes.isNotBlank()) params.add("scope" to scopes)
             if (figma != null) params.add("resource" to figmaResource)
             val query = form(*params.toTypedArray())
@@ -114,6 +115,14 @@ internal object DesktopAuth {
             if (secret != null) fields.add("client_secret" to secret)
             return post(tokenUrl, form(*fields.toTypedArray()))
         } finally { receiver.close() }
+    }
+
+    internal suspend fun driveGrant(): JSONObject = browserGrant("openid email https://www.googleapis.com/auth/drive.appdata", offline = true)
+
+    internal fun refreshDrive(refresh: String): JSONObject {
+        val fields = mutableListOf("client_id" to config("ALTER_GOOGLE_DESKTOP_CLIENT_ID"), "refresh_token" to refresh, "grant_type" to "refresh_token")
+        System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_SECRET")?.takeIf(String::isNotBlank)?.let { fields.add("client_secret" to it) }
+        return post("https://oauth2.googleapis.com/token", form(*fields.toTypedArray()))
     }
 
     suspend fun connect(plugin: ServicePlugin, store: Store): PluginGrant = withContext(Dispatchers.IO) {
@@ -160,3 +169,9 @@ internal object DesktopAuth {
         firebaseSession(result, link)
     }
 }
+
+/** Release builds carry the public OAuth client ID; tokens and client secrets never enter resources. */
+internal fun googleDesktopClientId(): String? = System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_ID")?.takeIf(String::isNotBlank)
+    ?: DesktopAuth::class.java.getResourceAsStream("/alter-google-oauth.json")?.bufferedReader()?.use {
+        JSONObject(it.readText()).optString("clientId").takeIf(String::isNotBlank)
+    }

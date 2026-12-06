@@ -1,5 +1,9 @@
 # Android parity ledger
 
+## Drive sync adapter — 6 December 2026
+
+Android baseline reviewed at merged main `fb27355`. The new [Drive Personal-workspace adapter](GOOGLE_DRIVE_DEVICE_SYNC.md) transfers logical cards/chats/media and retains unsupported Android fields/memories. Stable message IDs prevent duplicate imports; native SQLite stays independent of Room. Separate Windows project databases, rich-canvas editing and live Google/Windows acceptance remain pending. No source-code notification automation or model sharing is enabled.
+
 Original copied-source SHA: `0bda3d8583d1f53b6f305e1eeb22628c17a08e66`.
 
 | Capability | Status | Evidence / remaining acceptance |

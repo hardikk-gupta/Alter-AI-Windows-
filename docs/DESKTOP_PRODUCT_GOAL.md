@@ -1,5 +1,9 @@
 # Alter desktop product goal
 
+## Direct Google Drive sync — 6 December 2026
+
+[Same-account Drive sync](GOOGLE_DRIVE_DEVICE_SYNC.md) is separate from the Firebase/provider identity path below and from the read-only Drive plugin. Personal data uses the user's private Drive app-data space. Source integration and host fixtures do not prove live authorization, native Credential Manager persistence or multi-device acceptance. Windows project-workspace scope remains incomplete.
+
 A Windows user can speak or type a request, choose where inference happens, use tools connected to a project, and inspect the outcome later. The local workspace works as a guest. Google and GitHub are both launch requirements for the first account release.
 
 ## Inventory and delivery map

@@ -1,5 +1,9 @@
 # Design reference
 
+## Google Drive device sync — 6 December 2026
+
+Settings → Backup & account adds a focused Google Drive connection, explicit enable/pause and Sync now, with truthful status. Existing Firebase/provider identity controls remain separate. Synced audio/image/PDF memories use the existing card composition and can open supported local attachments only after a user click. Rich Android canvas editing is not implied.
+
 Authority: upstream UI/theme and latest AGENTS corrections at the locked Android SHA. The designer now explicitly requests a left desktop navigation panel and web-inspired desktop layout while keeping Alter's identity.
 
 Dark tokens: yellow #FFBD00, black #000000, card #191919, raised #191919, border #262626, text #ECECEC, muted #A1A1AA. Light and device themes are retained. Windows uses the system UI font. ASCII uses monospace. Interface hierarchy follows 26/34 headings, 20/28 secondary, 16/24 body and 14/20 supporting text. Memory cards retain their 24dp metadata strip, 18dp outer envelope, 4dp inset and 14dp inner surface, with 15dp note titles.

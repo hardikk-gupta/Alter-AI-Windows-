@@ -8,11 +8,13 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 
 @Composable
-internal fun AccountPanel(account: AccountSession?, change: (AccountSession?) -> Unit) {
+internal fun AccountPanel(account: AccountSession?, change: (AccountSession?) -> Unit, drive: DriveDeviceSync) {
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DriveSyncPanel(drive)
+        HorizontalDivider()
         Text("Account", style = MaterialTheme.typography.headlineSmall)
         Text(account?.label ?: "Using Alter as a local guest")
         for ((provider, title) in listOf("google.com" to "Google", "github.com" to "GitHub")) {
@@ -33,5 +35,42 @@ internal fun AccountPanel(account: AccountSession?, change: (AccountSession?) ->
         if (job != null) TextButton(onClick = { job?.cancel() }) { Text("Cancel sign-in") }
         if (account != null) TextButton(enabled = job == null, onClick = { change(null); status = "" }) { Text("Sign out") }
         Text("Workspace records stay on this PC. This sign-in lasts for the current session.")
+    }
+}
+
+@Composable
+internal fun DriveSyncPanel(drive: DriveDeviceSync) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(drive) { while (true) { delay(1000); revision++ } }
+    @Suppress("UNUSED_VARIABLE") val observed = revision
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Google Drive sync", style = MaterialTheme.typography.headlineSmall)
+        Text(drive.account?.email ?: "Sync your Personal workspace with Alter on phones and PCs.")
+        fun run(action: suspend () -> Unit) {
+            busy = true; error = ""
+            scope.launch { try { action() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { error = if (e is org.json.JSONException) "Unreadable sync data." else e.message ?: "Google Drive sync failed." }
+                finally { busy = false; revision++ } }
+        }
+        if (drive.account == null || (drive.account?.refresh.isNullOrBlank() && System.currentTimeMillis() >= (drive.account?.expires ?: 0))) {
+            Button(enabled = !busy && DriveGoogleAuth.configured(), onClick = { run { drive.connect(DriveGoogleAuth.connect()) } }) {
+                Text(if (DriveGoogleAuth.configured()) "Connect Google Drive" else "Google Drive · setup required")
+            }
+        }
+        if (drive.account != null) {
+            Row { Text("Sync phones & Windows"); Switch(checked = drive.enabled, enabled = !busy, onCheckedChange = { enabled -> run {
+                drive.setEnabled(enabled); if (enabled) drive.sync()
+            } }) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !busy && drive.enabled, onClick = { run { drive.sync() } }) { Text("Sync now") }
+                TextButton(enabled = !busy, onClick = { drive.disconnect(); revision++ }) { Text("Disconnect") }
+            }
+        }
+        Text(error.ifBlank { drive.status }, style = MaterialTheme.typography.bodySmall)
+        if (busy) LinearProgressIndicator()
     }
 }

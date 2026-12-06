@@ -79,3 +79,17 @@ The first full Windows Qwen check reproduced an engine exit after file verificat
 ## Desktop agent foundation
 
 Added the full product map, external Ollama/LM Studio model discovery, explicitly selected session-only OpenAI chat, and reviewed local capture actions using the Android skills catalog. Discovery and model routing are covered by loopback fixture tests.
+
+## 6 December 2026 — Google Drive cross-device goal, initial Personal adapter
+
+Requested: same-account phone/Windows data in the user's own Google Drive. Implemented stable logical keys, causal version-vector merge with retained concurrent copies and durable deletion, verified content-addressed attachments, native message/sidecar mapping, account binding and opt-in/pause. Backup restore/erase pauses/resets history; Drive sync objects no longer crowd out ZIP recovery listing. Android Room7 and existing Firestore/ZIP remain. Windows preserves unsupported Android payloads and displays synced media cards; credentials use a separate native Drive vault target. Public desktop OAuth registration ID is generated into build resources; no tokens/secrets are committed.
+
+Validation: Android finish_task passed 292 tests, zero failures/errors/skips, compilation and credential-free check; eight Python tooling tests passed; lint 0 errors, 203 warnings, 3 hints. Android connected-Drive Settings rendering reviewed. Windows maintained suite passed 32 tests with 2 hardware/package skips (34 total), including reciprocal SQLite, causal conflict/deletion and real-loopback HTTP fixtures. Shared Kotlin contract copies verified identical. The temporary Windows headless renderer crashed; temporary code/log removed and maintained tests re-passed. Windows visuals, native vault, live OAuth, actual two-phone/two-PC media/edit/offline/revocation/quota/process-kill acceptance remain unrun. No release/artifact publication.
+
+Status: PARTIAL source integration; live acceptance BLOCKED on a verified shared Google project and Android/Desktop clients. Windows project databases and full rich-canvas/memory UI parity remain required goal work, not delivered. Next pickup: configure OAuth as documented, run disposable multi-device acceptance and finish those platform scopes. Branch codex/google-drive-device-sync; Android baseline fb27355 and Windows baseline 28e180a6efbb229dfc56136864318b63c4daaba1. Goal remains active.
+
+Markdown review accounting for sync impact:
+
+Updated: AGENTS.md, CHANGES.md, DESIGN_SYSTEM.md, PLANS.md, PROJECT.md, README.md, docs/ANDROID_PARITY.md, docs/DESKTOP_PRODUCT_GOAL.md, docs/GOOGLE_DRIVE_DEVICE_SYNC.md.
+
+Reviewed without applicable changes (unrelated/runtime/model/license/historical scope retained): design/README.md, docs/WINDOWS_MODELS.md, src/main/resources/ALTER_INSTRUCTIONS.md.

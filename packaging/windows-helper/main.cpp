@@ -51,11 +51,15 @@ int wmain(int argc, wchar_t** argv) {
     if (argc == 3 && wcscmp(argv[1], L"shortcut") == 0) return watchShortcut(wcstoul(argv[2], nullptr, 10));
     if (argc != 3) return 1;
     std::wstring id(argv[2]);
-    if (id.empty() || id.size() > 19 || id.find_first_not_of(L"0123456789") != std::wstring::npos) return 1;
-    std::wstring target = L"Alter/OpenAI/Project/" + id;
-    if (wcscmp(argv[1], L"forget") == 0)
+    std::wstring operation(argv[1]);
+    bool drive = operation.rfind(L"drive-", 0) == 0;
+    if (drive) operation = operation.substr(6);
+    if (id.empty() || (drive ? (id.size() != 64 || id.find_first_not_of(L"0123456789abcdef") != std::wstring::npos)
+        : (id.size() > 19 || id.find_first_not_of(L"0123456789") != std::wstring::npos))) return 1;
+    std::wstring target = (drive ? L"Alter/GoogleDrive/" : L"Alter/OpenAI/Project/") + id;
+    if (operation == L"forget")
         return CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND ? 0 : 1;
-    if (wcscmp(argv[1], L"load") == 0) {
+    if (operation == L"load") {
         PCREDENTIALW cred = nullptr;
         if (!CredReadW(target.c_str(), CRED_TYPE_GENERIC, 0, &cred)) return 1;
         size_t count = fwrite(cred->CredentialBlob, 1, cred->CredentialBlobSize, stdout);
@@ -63,7 +67,7 @@ int wmain(int argc, wchar_t** argv) {
         CredFree(cred);
         return ok ? 0 : 1;
     }
-    if (wcscmp(argv[1], L"save") != 0) return 1;
+    if (operation != L"save") return 1;
     BYTE buffer[CRED_MAX_CREDENTIAL_BLOB_SIZE + 1];
     size_t count = fread(buffer, 1, sizeof(buffer), stdin);
     if (!count || count >= sizeof(buffer)) return 1;

@@ -12,8 +12,8 @@ fun defaultDataDirectory(): Path = System.getProperty("alter.dataDir")?.let(Path
 
 data class ChatThread(val id: Long, val title: String, val favorite: Boolean, val archived: Boolean)
 
-class Store(private val directory: Path) : AutoCloseable {
-    private val db = run {
+class Store(internal val directory: Path) : AutoCloseable {
+    internal val db = run {
         Files.createDirectories(directory)
         DriverManager.getConnection("jdbc:sqlite:${directory.resolve("alter-desktop.db")}")
     }
@@ -33,6 +33,7 @@ class Store(private val directory: Path) : AutoCloseable {
                 found
             }
             if (!hasSource) s.execute("ALTER TABLE cards ADD COLUMN source TEXT NOT NULL DEFAULT 'Local entry'")
+            s.execute("CREATE TABLE IF NOT EXISTS sync_card_data (cardId INTEGER PRIMARY KEY, payload TEXT NOT NULL)")
             s.execute("CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
             s.execute("""CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, text TEXT NOT NULL,
@@ -196,9 +197,14 @@ class Store(private val directory: Path) : AutoCloseable {
     }
 
     @Synchronized fun cards(): List<AlterCard> = db.createStatement().use { s ->
-        s.executeQuery("SELECT * FROM cards WHERE isDeleted=0 ORDER BY timestamp DESC, id DESC").use { r ->
-            buildList { while (r.next()) add(AlterCard(r.getLong("id"), r.getString("type"),
-                r.getString("rawInput"), r.getString("processedContent"), r.getLong("timestamp"), source = r.getString("source"))) }
+        s.executeQuery("SELECT c.*,x.payload AS syncPayload FROM cards c LEFT JOIN sync_card_data x ON x.cardId=c.id WHERE c.isDeleted=0 ORDER BY c.timestamp DESC,c.id DESC").use { r ->
+            buildList { while (r.next()) {
+                val extra = r.getString("syncPayload")?.let({ org.json.JSONObject(it) })
+                add(AlterCard(r.getLong("id"), r.getString("type"), r.getString("rawInput"), r.getString("processedContent"), r.getLong("timestamp"),
+                    mediaPath = extra?.optString("mediaPath")?.takeIf { it.isNotBlank() && it != "null" },
+                    personalNotes = extra?.optString("personalNotes").orEmpty(),
+                    canvasData = extra?.optString("canvasData")?.takeIf { it.isNotBlank() && it != "null" }, source = r.getString("source")))
+            } }
         }
     }
     @Synchronized fun save(card: AlterCard) {
