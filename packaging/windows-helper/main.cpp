@@ -51,8 +51,12 @@ int wmain(int argc, wchar_t** argv) {
     if (argc == 3 && wcscmp(argv[1], L"shortcut") == 0) return watchShortcut(wcstoul(argv[2], nullptr, 10));
     if (argc != 3) return 1;
     std::wstring id(argv[2]);
-    if (id.empty() || id.size() > 19 || id.find_first_not_of(L"0123456789") != std::wstring::npos) return 1;
-    std::wstring target = L"Alter/OpenAI/Project/" + id;
+    std::wstring target;
+    if (id.size() == 70 && id.substr(0, 6) == L"drive-" && id.find_first_not_of(L"0123456789abcdef", 6) == std::wstring::npos)
+        target = L"Alter/PersonalDrive/" + id.substr(6);
+    else if (!id.empty() && id.size() <= 19 && id.find_first_not_of(L"0123456789") == std::wstring::npos)
+        target = L"Alter/OpenAI/Project/" + id;
+    else return 1;
     if (wcscmp(argv[1], L"forget") == 0)
         return CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND ? 0 : 1;
     if (wcscmp(argv[1], L"load") == 0) {

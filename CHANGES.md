@@ -1,5 +1,10 @@
 # Changes
 
+## Personal Google Drive device sync
+
+Added opt-in cross-device Personal workspace sync, a Windows Credential Manager grant, automatic and manual syncing, and a synced memory/attachment viewer. The companion Android test script exercises both applications through one local Drive API fixture. Production OAuth and Windows hardware acceptance are pending.
+
+
 ## 0.2.4 desktop preview
 
 Turning off global dictation now waits for Windows to release the shortcut.

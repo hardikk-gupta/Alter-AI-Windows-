@@ -1,5 +1,20 @@
 # Alter for Windows
 
+## Personal Google Drive device sync
+
+Select the Google Cloud project registered to the installed Android build. Android's setup notes identify `gen-lang-client-0098035783`. Each device needs an OAuth client from that same project to access Alter's private Drive app folder.
+
+1. Enable the Google Drive API in the project. If the OAuth audience is in Testing, add the Google account used on all test devices. [Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) · [Audience](https://console.cloud.google.com/auth/audience)
+2. Register an **Android** client with the package and signing SHA-1 displayed in the phone's Drive setup guide. The current package is `com.aistudio.altermind.kvxnmr`.
+3. Open **Google Auth Platform → Clients → Create client → Desktop app**. Download the installed-app JSON to the Windows PC. For an existing client whose secret is unavailable, create another Desktop client in the same project. Keep the JSON private. [OAuth clients](https://console.cloud.google.com/auth/clients)
+4. On the phone, open **Settings → Backup & sync → Google Drive**, connect the account and enable device sync. On Windows, open **Settings → Backup & account → Connect Google Drive and sync**, select the JSON if prompted, and authorize that same account in your browser. A configured desktop build can instead read `ALTER_GOOGLE_DESKTOP_CLIENT_ID` and `ALTER_GOOGLE_DESKTOP_CLIENT_SECRET` from its environment.
+5. Create a test note on the phone. Use **Sync devices now** on Android and **Sync now** on Windows. Edit the note on the PC, sync both again, and confirm the edit on the phone. Repeat with an attachment and a second installation. Testing Google consent, Drive folder visibility and the installed Windows credential helper requires real accounts and builds.
+
+Sync merges the Personal workspace's notes, tasks, cards, referenced media, chats and saved agent memories. Android also checks on app open and schedules a network-constrained job at a 15-minute interval. Windows checks at startup and every minute while running. Independent records merge, and competing edits to a card can produce a labeled conflict copy. Account credentials, installed models and device actions stay local. Windows named projects remain in their own local workspaces. Backup ZIP files use a separate restore action.
+
+Drive stores historical revisions and attachments. Deleting an item syncs the deletion across devices. To erase the cloud history, disconnect all devices, then use **Google Drive → Settings → Manage apps → Alter → Options → Delete hidden app data**. This also removes Alter's Drive backups for that project.
+
+
 Alter opens to a local chat dashboard with a labeled activity rail, a collapsible conversation panel, and a text composer with a local model selector. Use a chat’s menu to favorite or archive it. Memories, notes, upcoming tasks, capture and Settings share the same shell. The workspace details card shows the selected speech model and local engine. See the [native screen gallery](design/desktop-review.html) and [Android parity ledger](docs/ANDROID_PARITY.md).
 
 ## Download the runnable app
@@ -31,7 +46,7 @@ Install a **JDK 21**. From PowerShell in this checkout:
 
 The wrapper pins Gradle and verifies its distribution SHA-256. The interface uses the system font.
 
-Data is stored under `%LOCALAPPDATA%\Alter\alter-desktop.db`. It is private local data, without backup/sync yet. Do not uninstall/delete this directory to update the application. Start a second copy only after closing the first; concurrent editors are not supported yet. Linux development uses `~/.local/share/Alter`; `-Dalter.dataDir=...` overrides the data directory for disposable tests.
+Data is stored under `%LOCALAPPDATA%\Alter\alter-desktop.db`. Personal records can also sync through the Google Drive connection described above. Do not uninstall/delete this directory to update the application. Start a second copy only after closing the first; concurrent editors are not supported yet. Linux development uses `~/.local/share/Alter`; `-Dalter.dataDir=...` overrides the data directory for disposable tests.
 
 Use Capture to save a Memory, Note or Task. Tasks accept one explicit commitment per line; no reminder time is invented. Ctrl+N opens a new chat in Alter AI and capture in the other workspace views. Enter or Ctrl+Enter sends chat, Shift+Enter inserts a line break, and the standard Tab/Space/Enter keys operate controls. Completed checkboxes stay saved. Deletion is confirmed and soft-deletes records; there is no Trash restoration UI yet.
 

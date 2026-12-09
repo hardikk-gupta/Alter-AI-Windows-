@@ -1,5 +1,7 @@
 package alter
 
+import alter.sync.SyncState
+import org.json.JSONObject
 import com.example.data.AlterCard
 import java.nio.file.Files
 import java.nio.file.Path
@@ -33,6 +35,9 @@ class Store(private val directory: Path) : AutoCloseable {
                 found
             }
             if (!hasSource) s.execute("ALTER TABLE cards ADD COLUMN source TEXT NOT NULL DEFAULT 'Local entry'")
+            s.execute("CREATE TABLE IF NOT EXISTS drive_threads(id INTEGER PRIMARY KEY,title TEXT NOT NULL)")
+            s.execute("CREATE TABLE IF NOT EXISTS drive_cards(id INTEGER PRIMARY KEY,details TEXT NOT NULL)")
+            s.execute("CREATE TABLE IF NOT EXISTS drive_memories(id TEXT PRIMARY KEY,data TEXT NOT NULL)")
             s.execute("CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
             s.execute("""CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, text TEXT NOT NULL,
@@ -196,9 +201,17 @@ class Store(private val directory: Path) : AutoCloseable {
     }
 
     @Synchronized fun cards(): List<AlterCard> = db.createStatement().use { s ->
-        s.executeQuery("SELECT * FROM cards WHERE isDeleted=0 ORDER BY timestamp DESC, id DESC").use { r ->
-            buildList { while (r.next()) add(AlterCard(r.getLong("id"), r.getString("type"),
-                r.getString("rawInput"), r.getString("processedContent"), r.getLong("timestamp"), source = r.getString("source"))) }
+        s.executeQuery("SELECT c.*, d.details FROM cards c LEFT JOIN drive_cards d ON c.id=d.id WHERE c.isDeleted=0 ORDER BY c.timestamp DESC, c.id DESC").use { r ->
+            buildList { while (r.next()) {
+                val details = r.getString("details")?.let(::JSONObject)
+                val media = details?.optString("mediaPath")?.removePrefix("alter-asset:")?.takeIf(alter.sync.assetName::matches)
+                add(AlterCard(r.getLong("id"), r.getString("type"), r.getString("rawInput"),
+                    r.getString("processedContent"), r.getLong("timestamp"),
+                    mediaPath = media?.let { driveDirectory.resolve("assets").resolve(it).absolutePath },
+                    personalNotes = details?.optString("personalNotes").orEmpty(),
+                    canvasData = details?.takeUnless { it.isNull("canvasData") }?.getString("canvasData"),
+                    source = r.getString("source")))
+            } }
         }
     }
     @Synchronized fun save(card: AlterCard) {
@@ -230,11 +243,14 @@ class Store(private val directory: Path) : AutoCloseable {
         }
     }
     @Synchronized fun threads(query: String = ""): List<ChatThread> = db.prepareStatement("""
-        SELECT m.threadId, substr(first.text,1,90), coalesce(o.favorite,0), coalesce(o.archived,0) FROM messages m
-        LEFT JOIN thread_options o ON o.threadId=m.threadId
-        JOIN messages first ON first.id = (SELECT min(id) FROM messages WHERE threadId=m.threadId)
-        GROUP BY m.threadId HAVING max(instr(lower(m.text),lower(?))) > 0
-        ORDER BY max(m.id) DESC
+        WITH ids(id) AS (SELECT threadId FROM messages UNION SELECT id FROM drive_threads)
+        SELECT ids.id, coalesce(d.title,substr(first.text,1,90)), coalesce(o.favorite,0), coalesce(o.archived,0)
+        FROM ids LEFT JOIN drive_threads d ON d.id=ids.id
+        LEFT JOIN thread_options o ON o.threadId=ids.id
+        LEFT JOIN messages first ON first.id=(SELECT min(id) FROM messages WHERE threadId=ids.id)
+        WHERE instr(lower(coalesce(d.title,'')),lower(?1)) > 0 OR EXISTS
+            (SELECT 1 FROM messages WHERE threadId=ids.id AND instr(lower(text),lower(?1)) > 0)
+        ORDER BY (SELECT max(id) FROM messages WHERE threadId=ids.id) DESC, ids.id DESC
     """).use { s ->
         s.setString(1, query.trim())
         s.executeQuery().use { r -> buildList {
@@ -243,7 +259,7 @@ class Store(private val directory: Path) : AutoCloseable {
     }
 
     @Synchronized fun messages(threadId: Long): List<Pair<String, String>> = db.prepareStatement(
-        "SELECT sender,text FROM messages WHERE threadId=? ORDER BY id"
+        "SELECT sender,text FROM messages WHERE threadId=? ORDER BY timestamp,id"
     ).use { s ->
         s.setLong(1, threadId)
         s.executeQuery().use { r -> buildList { while (r.next()) add(r.getString(1) to r.getString(2)) } }
@@ -261,7 +277,7 @@ class Store(private val directory: Path) : AutoCloseable {
         require(sender in setOf("user", "assistant", "action"))
         return db.prepareStatement("""INSERT INTO messages(threadId,sender,text,timestamp)
             VALUES(coalesce(?,1+max(coalesce((SELECT seq FROM sqlite_sequence WHERE name='messages'),0),
-                coalesce((SELECT max(threadId) FROM messages),0))),?,?,?) RETURNING threadId""").use { s ->
+                coalesce((SELECT max(threadId) FROM messages),0),coalesce((SELECT max(id) FROM drive_threads),0))),?,?,?) RETURNING threadId""").use { s ->
             s.setObject(1, threadId); s.setString(2, sender); s.setString(3, text); s.setLong(4, System.currentTimeMillis())
             s.executeQuery().use { it.next(); it.getLong(1) }
         }
@@ -277,6 +293,7 @@ class Store(private val directory: Path) : AutoCloseable {
     @Synchronized fun deleteThread(id: Long) {
         db.autoCommit = false
         try {
+            db.prepareStatement("DELETE FROM drive_threads WHERE id=?").use { it.setLong(1,id); it.executeUpdate() }
             for (table in listOf("messages", "thread_options")) {
                 db.prepareStatement("DELETE FROM $table WHERE threadId=?").use { s -> s.setLong(1, id); s.executeUpdate() }
             }
@@ -284,5 +301,21 @@ class Store(private val directory: Path) : AutoCloseable {
         } catch (e: Exception) { db.rollback(); throw e }
         finally { db.autoCommit = true }
     }
+    internal val driveDirectory get() = directory.resolve("personal-drive").toFile()
+    @Synchronized internal fun <T> driveTransaction(owner: String, work: (WindowsDriveRecords) -> T): T {
+        db.autoCommit = false
+        try {
+            val before = setting("personalDriveState", "{}")
+            val state = SyncState(JSONObject(before))
+            state.checkOwner(owner)
+            val result = work(WindowsDriveRecords(db, state))
+            val after = state.json.toString()
+            if (after != before) setting("personalDriveState", after, true)
+            db.commit()
+            return result
+        } catch (e: Exception) { db.rollback(); throw e }
+        finally { db.autoCommit = true }
+    }
+
     override fun close() = db.close()
 }
