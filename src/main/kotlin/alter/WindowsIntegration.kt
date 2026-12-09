@@ -35,6 +35,11 @@ internal object WindowsIntegration {
         return if (maximize) "Maximized ${target.title}." else "Restored ${target.title}."
     }
 
+    fun driveCredential(operation: String, workspaceHash: String, input: String = ""): String {
+        require(operation in setOf("save", "load", "forget") && workspaceHash.matches(Regex("[a-f0-9]{64}")))
+        return windowCommand(listOf(operation, "drive-$workspaceHash"), input)
+    }
+
     fun credential(operation: String, project: Long, input: String = ""): String {
         require(operation in setOf("save", "load", "forget") && project >= 0)
         val process = ProcessBuilder(program.toString(), operation, project.toString()).start()

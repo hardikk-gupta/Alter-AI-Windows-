@@ -26,7 +26,7 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             appResourcesRootDir.set(project.layout.buildDirectory.dir("package-resources"))
             packageName = "Alter"
-            packageVersion = "0.2.4"
+            packageVersion = "0.2.6"
             modules("jdk.httpserver", "jdk.crypto.ec", "java.sql", "java.net.http", "jdk.unsupported", "jdk.management")
             windows {
                 iconFile.set(project.file("packaging/alter.ico"))
@@ -63,4 +63,10 @@ if (System.getProperty("os.name").startsWith("Windows")) {
             result.result.get().assertNormalExitValue()
         }
     }
+}
+
+// Separate cross-platform Drive fixture phases in the Gradle test cache.
+tasks.withType<Test>().configureEach {
+    inputs.property("driveFixtureStep", providers.environmentVariable("ALTER_DRIVE_PHASE").orElse(""))
+    inputs.property("driveFixtureEndpoint", providers.environmentVariable("ALTER_DRIVE_FIXTURE").orElse(""))
 }

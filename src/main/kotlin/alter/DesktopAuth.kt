@@ -90,9 +90,9 @@ internal object DesktopAuth {
         return JSONObject(result.body())
     }
 
-    private suspend fun browserGrant(scopes: String, spotify: Boolean = false, figma: FigmaAuthorization? = null): JSONObject {
-        val client = figma?.clientId ?: config(if (spotify) "ALTER_SPOTIFY_CLIENT_ID" else "ALTER_GOOGLE_DESKTOP_CLIENT_ID")
-        val secret = if (spotify || figma != null) null else config("ALTER_GOOGLE_DESKTOP_CLIENT_SECRET")
+    private suspend fun browserGrant(scopes: String, spotify: Boolean = false, figma: FigmaAuthorization? = null, drive: GoogleDesktopClient? = null): JSONObject {
+        val client = drive?.id ?: figma?.clientId ?: config(if (spotify) "ALTER_SPOTIFY_CLIENT_ID" else "ALTER_GOOGLE_DESKTOP_CLIENT_ID")
+        val secret = if (spotify || figma != null) null else drive?.secret ?: config("ALTER_GOOGLE_DESKTOP_CLIENT_SECRET")
         val state = random()
         val verifier = random()
         val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
@@ -101,6 +101,7 @@ internal object DesktopAuth {
         try {
             val params = mutableListOf("client_id" to client, "redirect_uri" to redirect, "response_type" to "code",
                 "state" to state, "code_challenge" to challenge, "code_challenge_method" to "S256")
+            if (drive != null) { params.add("access_type" to "offline"); params.add("prompt" to "consent select_account") }
             if (scopes.isNotBlank()) params.add("scope" to scopes)
             if (figma != null) params.add("resource" to figmaResource)
             val query = form(*params.toTypedArray())
@@ -114,6 +115,20 @@ internal object DesktopAuth {
             if (secret != null) fields.add("client_secret" to secret)
             return post(tokenUrl, form(*fields.toTypedArray()))
         } finally { receiver.close() }
+    }
+
+    suspend fun driveGrant(client: GoogleDesktopClient): JSONObject = browserGrant(
+        "openid email https://www.googleapis.com/auth/drive.appdata", drive = client)
+
+    fun refreshDrive(client: GoogleDesktopClient, refresh: String) = post("https://oauth2.googleapis.com/token",
+        form("client_id" to client.id, "client_secret" to client.secret, "refresh_token" to refresh, "grant_type" to "refresh_token"))
+
+    fun driveIdentity(access: String): JSONObject {
+        val request = HttpRequest.newBuilder(URI("https://www.googleapis.com/oauth2/v3/userinfo"))
+            .timeout(Duration.ofSeconds(20)).header("Authorization", "Bearer $access").GET().build()
+        val result = http.send(request, HttpResponse.BodyHandlers.ofString())
+        check(result.statusCode() == 200) { "Google account verification failed. Reconnect Drive." }
+        return JSONObject(result.body())
     }
 
     suspend fun connect(plugin: ServicePlugin, store: Store): PluginGrant = withContext(Dispatchers.IO) {

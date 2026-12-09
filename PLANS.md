@@ -1,5 +1,10 @@
 # Delivery plan
 
+## Personal Google Drive device sync
+
+Run the Windows installer and Android build against the same Google account. Verify consent, reconnect after restart, cross-device attachment delivery and offline edits. Windows named project data stays isolated from the Personal sync connection.
+
+
 1. Current desktop increment: local shell, persistent text memories/plain notes/tasks, left Windows navigation, shared river, appearance settings, verified local Qwen download/runtime and Whisper dictation. Validate Linux JVM/UI and Windows CI; Windows model speed/microphone/input hardware acceptance remains separate.
 2. Port validated agent tools/retrieval, explicit preferences, rich note block arrays versus canvas objects, provider settings, bounded verified model installation. Never claim a chat answer creates a task.
 3. Port voice/files/retrieval/backup, synthetic Android↔Windows ZIP v2 fixtures, Windows OAuth and no-speech/cancellation flows. Local offline speech and Hindi/Hinglish quality need real recordings/hardware.

@@ -99,10 +99,14 @@ fun main(args: Array<String>) {
             }
             var account by remember { mutableStateOf<AccountSession?>(null) }
             LaunchedEffect(account) { account?.let { delay((it.expiresAt - System.currentTimeMillis()).coerceAtLeast(0)); account = null } }
+            val personalDrive = remember(store) { PersonalDrive(store) }
+            LaunchedEffect(personalDrive) {
+                while (isActive) { if (personalDrive.email.value.isNotBlank()) personalDrive.sync(); delay(60000) }
+            }
             key(project.id) {
                 val workspace = remember { if (project.id == 0L) store else store.openProject(project) }
                 DisposableEffect(workspace) { onDispose { if (workspace !== store) workspace.close() } }
-                AlterApp(workspace, visible && isVisible, preview, store, project, account, { account = it },
+                AlterApp(workspace, visible && isVisible, preview, store, project, personalDrive, account, { account = it },
                     { visible = true; window.extendedState = java.awt.Frame.NORMAL; window.toFront() },
                     trayAvailable, keepInTray, { keepInTray = it; store.setting("keepInTray", it.toString(), true) }) { next ->
                     store.selectWorkspace(next)
@@ -128,7 +132,7 @@ fun main(args: Array<String>) {
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 @Composable
-private fun AlterApp(store: Store, active: Boolean, preview: String?, catalog: Store, project: Project, account: AccountSession?, changeAccount: (AccountSession?) -> Unit, showWindow: () -> Unit, trayAvailable: Boolean, keepInTray: Boolean, setKeepInTray: (Boolean) -> Unit, selectProject: (Project) -> Unit) {
+private fun AlterApp(store: Store, active: Boolean, preview: String?, catalog: Store, project: Project, personalDrive: PersonalDrive, account: AccountSession?, changeAccount: (AccountSession?) -> Unit, showWindow: () -> Unit, trayAvailable: Boolean, keepInTray: Boolean, setKeepInTray: (Boolean) -> Unit, selectProject: (Project) -> Unit) {
     val scope = rememberCoroutineScope()
     var destination by remember { mutableStateOf(Destination.entries.firstOrNull { it.name.equals(preview, true) } ?: if (preview == "capture") Destination.Home else Destination.Chat) }
     var settings by remember { mutableStateOf<String?>(when (preview) {
@@ -153,6 +157,14 @@ private fun AlterApp(store: Store, active: Boolean, preview: String?, catalog: S
     var error by remember { mutableStateOf<String?>(null) }
     var prompt by remember { mutableStateOf("") }
     var generation by remember { mutableStateOf<Job?>(null) }
+    val driveRevision by personalDrive.revision.collectAsState()
+    LaunchedEffect(driveRevision, generation == null) {
+        if (project.id == 0L && generation == null && driveRevision > 0) {
+            cards = store.cards(); threads = store.threads()
+            if (threads.none { it.id == threadId }) threadId = threads.firstOrNull()?.id
+            messages = threadId?.let(store::messages).orEmpty()
+        }
+    }
     val native = remember { NativeModels() }
     val recorder = remember { VoiceRecorder() }
     DisposableEffect(Unit) { onDispose { native.close(); recorder.close() } }
@@ -784,13 +796,16 @@ private fun AlterApp(store: Store, active: Boolean, preview: String?, catalog: S
                                     Text("Hold Ctrl + Alt + Space anywhere to dictate into Alter")
                                 }
                             }
-                            "Backup & account" -> AccountPanel(account, changeAccount)
+                            "Backup & account" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                PersonalDrivePanel(personalDrive)
+                                AccountPanel(account, changeAccount)
+                            }
                             "About" -> {
                                 Text("About Alter", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                                 Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(18.dp))
                                     .border(1.dp, colors.outline, RoundedCornerShape(18.dp)).padding(20.dp),
                                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    Text("Alter for Windows · 0.2.4", fontWeight = FontWeight.Bold)
+                                    Text("Alter for Windows · 0.2.6", fontWeight = FontWeight.Bold)
                                     Text("Install a newer MSI to upgrade. Your notes and downloaded models stay under your Windows user profile.")
                                     TextButton(onClick = { attempt { Desktop.getDesktop().browse(java.net.URI(
                                         "https://github.com/hardikk-gupta/Alter-AI-Windows-/actions/workflows/windows.yml")) } }) { Text("View latest build ↗") }
