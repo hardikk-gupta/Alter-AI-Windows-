@@ -2,7 +2,7 @@
 
 ## Personal Google Drive device sync
 
-Select the Google Cloud project registered to the installed Android build. Android's setup notes identify `gen-lang-client-0098035783`. Each device needs an OAuth client from that same project to access Alter's private Drive app folder.
+Use the Google Cloud project that owns the installed phone's Android OAuth client. If Google displays an access error, open **error details** and find `client_id`. The digits before the first hyphen identify the project number. In Cloud Console, confirm that **Google Auth Platform → Clients** lists that client with the package name and SHA-1 shown on the phone. Use a Desktop app client from this same project so both apps can access the same private Drive folder.
 
 1. Enable the Google Drive API in the project. If the OAuth audience is in Testing, add the Google account used on all test devices. [Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) · [Audience](https://console.cloud.google.com/auth/audience)
 2. Register an **Android** client with the package and signing SHA-1 displayed in the phone's Drive setup guide. The current package is `com.aistudio.altermind.kvxnmr`.
