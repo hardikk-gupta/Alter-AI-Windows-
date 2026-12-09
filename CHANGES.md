@@ -2,7 +2,7 @@
 
 ## Personal Google Drive device sync
 
-Added opt-in cross-device Personal workspace sync, a Windows Credential Manager grant, automatic and manual syncing, and a synced memory/attachment viewer. The companion Android test script exercises both applications through one local Drive API fixture. Deleted conversations retain their sync identity when a new chat is created. A later edit to a previously deleted card can be restored using its original ID. Production OAuth and Windows hardware acceptance are pending.
+Added opt-in cross-device Personal workspace sync, a Windows Credential Manager grant, automatic and manual syncing, and a synced memory/attachment viewer. The companion Android test script exercises both applications through one local Drive API fixture. Deleted conversations retain their sync identity when a new chat is created. A later edit to a previously deleted card can be restored using its original ID. The installer workflow defaults to the supplied Windows Desktop OAuth client ID. It bundles the registration when the corresponding Actions secret is set. Live Google consent and device acceptance are pending.
 
 
 ## 0.2.4 desktop preview
