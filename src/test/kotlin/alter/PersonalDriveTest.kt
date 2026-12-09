@@ -2,9 +2,69 @@ package alter
 
 import com.example.data.AlterCard
 import java.nio.file.Files
+import org.json.JSONObject
+import alter.sync.objects
 import kotlin.test.*
 
 class PersonalDriveTest {
+    @Test fun onlyDesktopRegistrationFromPhoneProjectCanConnect() {
+        val validId = "1044495271078-example.apps.googleusercontent.com"
+        val file = Files.createTempFile("alter-oauth-test", ".json").toFile()
+        try {
+            val config = JSONObject().put("client_id", validId).put("client_secret", "synthetic")
+            file.writeText(JSONObject().put("installed", config).toString())
+            assertEquals(validId, GoogleDesktopClient.fromFile(file).id)
+            file.writeText(JSONObject().put("web", config).toString())
+            assertFailsWith<IllegalArgumentException> { GoogleDesktopClient.fromFile(file) }
+            for (invalid in listOf("908052146043-example.apps.googleusercontent.com", validId + ".example", "1044495271078-.apps.googleusercontent.com")) {
+                assertFailsWith<IllegalArgumentException> { GoogleDesktopClient(invalid, "synthetic") }
+            }
+            assertFailsWith<IllegalArgumentException> { GoogleDesktopClient(validId, " ") }
+        } finally { file.delete() }
+    }
+
+    @Test fun switchingDriveProjectsRequiresConsentAndOnlyCopiesCurrentRecords() {
+        val directory = Files.createTempDirectory("alter-drive-project-test")
+        try {
+            Store(directory).use { store ->
+                val drive = PersonalDrive(store)
+                assertFalse(drive.needsCopyConfirmation())
+                store.save(AlterCard(type = "note", rawInput = "Current note", processedContent = "Live text"))
+                store.driveTransaction("same-account") { records ->
+                    records.state.reconcile(records.snapshot(), emptyList())
+                    records.state.markSeen(setOf("older-folder-batch"))
+                    records.state.json.put("oauthProject", "908052146043")
+                }
+                assertTrue(drive.needsCopyConfirmation())
+                for (existingGrant in listOf(false, true)) {
+                    assertFailsWith<IllegalStateException> {
+                        store.driveTransaction("same-account") { it.state.bindDriveProject(existingGrant = existingGrant) }
+                    }
+                }
+                store.driveTransaction("same-account") { records ->
+                    assertTrue(records.state.pending.length() > 0)
+                    records.state.bindDriveProject(allowCopy = true)
+                    assertEquals(0, records.state.pending.length())
+                    assertEquals(setOf("older-folder-batch"), records.state.unseen(setOf("older-folder-batch")))
+                }
+            }
+            Store(directory).use { store ->
+                assertFalse(PersonalDrive(store).needsCopyConfirmation())
+                store.driveTransaction("same-account") { records ->
+                    records.state.bindDriveProject(existingGrant = true)
+                    assertTrue(records.reconcile(emptyList()).isEmpty())
+                    val event = records.state.pending.objects().single()
+                    assertEquals("Live text", event.getJSONObject("data").getString("processedContent"))
+                    assertEquals(1L, event.getLong("n"))
+                    records.state.acknowledged(records.state.pending)
+                    assertTrue(records.reconcile(emptyList()).isEmpty())
+                    assertEquals(0, records.state.pending.length())
+                }
+                assertFailsWith<IllegalArgumentException> { store.driveTransaction("different-account") { it.state.bindDriveProject(true) } }
+            }
+        } finally { directory.toFile().deleteRecursively() }
+    }
+
     @Test fun deletedSyncedIdentitiesSurviveRestart() {
         val dir = Files.createTempDirectory("alter-drive-identities")
         val card = org.json.JSONObject().put("type", "note").put("rawInput", "Portable note")

@@ -57,6 +57,18 @@ internal class WindowsDriveRecords(private val db: Connection, val state: SyncSt
         }
     }
 
+    fun reconcile(incoming: List<JSONObject>): Map<String, JSONObject?> {
+        val local = snapshot()
+        if (state.json.optBoolean("copyCurrentRecords")) {
+            // snapshot() has materialized portable metadata, including synced attachment references.
+            // Keep local IDs but discard the other folder's revisions and deletion history.
+            val heads = state.json.getJSONObject("heads")
+            for (key in heads.namesList()) heads.remove(key)
+            state.json.remove("copyCurrentRecords")
+        }
+        return state.reconcile(local, incoming)
+    }
+
     fun apply(changes: Map<String, JSONObject?>) {
         for (kind in listOf("card", "thread", "msg", "memory")) for ((key, data) in changes.filterKeys { it.startsWith("$kind/") }) {
             val wire = key.substringAfter('/')

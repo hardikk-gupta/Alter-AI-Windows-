@@ -63,10 +63,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         env:
-          ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID || '908052146043-cq2rpehjnhb3cd3g0slptpv2k6nikg9r.apps.googleusercontent.com' }}
+          ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID }}
           ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: |
           if ($env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID -and $env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_SECRET) {
+            if ($env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID -cnotmatch '^1044495271078-[a-z0-9]+\.apps\.googleusercontent\.com$') {
+              throw "Windows Drive sync requires a Desktop app OAuth client in Google Cloud project 1044495271078."
+            }
             $installed = @{ client_id = $env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID; client_secret = $env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_SECRET }
             @{ installed = $installed } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM build/package-resources/windows/desktop-oauth.json
           }

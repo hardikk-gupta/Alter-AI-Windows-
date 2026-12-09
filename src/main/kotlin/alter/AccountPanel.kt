@@ -44,12 +44,22 @@ internal fun PersonalDrivePanel(drive: PersonalDrive) {
     val status by drive.status.collectAsState()
     Text("Personal Google Drive", style = MaterialTheme.typography.titleLarge)
     Text(email.ifBlank { "Sync your personal workspace across phones and PCs." })
-    if (email.isBlank()) Button(enabled = !busy, onClick = {
+    var confirmCopy by remember { mutableStateOf(false) }
+    fun connect(allowCopy: Boolean) {
         val config = if (drive.configured()) null else {
-            val dialog = java.awt.FileDialog(null as java.awt.Frame?, "Choose the Google Desktop app OAuth JSON", java.awt.FileDialog.LOAD)
-            try { dialog.isVisible = true; dialog.files.firstOrNull() ?: return@Button } finally { dialog.dispose() }
+            val dialog = java.awt.FileDialog(null as java.awt.Frame?,
+                "Choose the Desktop OAuth JSON for project $DRIVE_PROJECT_NUMBER", java.awt.FileDialog.LOAD)
+            try { dialog.isVisible = true; dialog.files.firstOrNull() ?: return } finally { dialog.dispose() }
         }
-        scope.launch { drive.connect(config) }
+        scope.launch { drive.connect(config, allowCopy) }
+    }
+    if (confirmCopy) AlertDialog(onDismissRequest = { confirmCopy = false },
+        title = { Text("Copy Personal workspace to the phone’s Drive folder?") },
+        text = { Text("This PC has earlier Drive sync history. Connecting will merge the current cards, chats, memories and attachments with the private folder for project $DRIVE_PROJECT_NUMBER. The original client can still access the previous Drive folder.") },
+        confirmButton = { TextButton(onClick = { confirmCopy = false; connect(true) }) { Text("Copy and connect") } },
+        dismissButton = { TextButton(onClick = { confirmCopy = false }) { Text("Cancel") } })
+    if (email.isBlank()) Button(enabled = !busy, onClick = {
+        if (drive.needsCopyConfirmation()) confirmCopy = true else connect(false)
     }) { Text("Connect Google Drive and sync") }
     else Row {
         TextButton(enabled = !busy, onClick = { scope.launch { drive.sync() } }) { Text("Sync now") }
