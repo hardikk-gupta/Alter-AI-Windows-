@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -36,9 +37,9 @@ internal fun SyncState.bindDriveProject(allowCopy: Boolean = false, existingGran
     val knownLegacyFolder = existingGrant && !json.has("oauthProject")
     if (previousProjectHistory(json) && !knownLegacyFolder) {
         check(allowCopy) { "Disconnect, then reconnect to confirm copying your Personal workspace to the new Drive folder." }
+        json.put("copyPendingKeys", JSONArray(pending.objects().map { it.getString("key") }))
         json.remove("pending")
         json.remove("seen")
-        json.put("copyCurrentRecords", true)
     }
     json.put("oauthProject", DRIVE_PROJECT_NUMBER)
 }

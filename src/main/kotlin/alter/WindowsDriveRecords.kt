@@ -59,12 +59,19 @@ internal class WindowsDriveRecords(private val db: Connection, val state: SyncSt
 
     fun reconcile(incoming: List<JSONObject>): Map<String, JSONObject?> {
         val local = snapshot()
-        if (state.json.optBoolean("copyCurrentRecords")) {
-            // snapshot() has materialized portable metadata, including synced attachment references.
-            // Keep local IDs but discard the other folder's revisions and deletion history.
+        val pendingCopy = state.json.optJSONArray("copyPendingKeys")
+        if (pendingCopy != null) {
+            val unpublished = (0 until pendingCopy.length()).mapTo(mutableSetOf()) { pendingCopy.getString(it) }
+            val remote = incoming.mapTo(mutableSetOf()) { it.getString("key") }
             val heads = state.json.getJSONObject("heads")
-            for (key in heads.namesList()) heads.remove(key)
-            state.json.remove("copyCurrentRecords")
+            for (key in heads.namesList()) {
+                // A disconnected legacy profile can reconnect to its original folder. Retain the
+                // baseline for matching records so unchanged local rows respect remote deletions
+                // and edits. Revision numbers and old outgoing batches belong to the old folder.
+                if (key in remote && key in local && key !in unpublished) heads.getJSONObject(key).put("n", 0)
+                else heads.remove(key)
+            }
+            state.json.remove("copyPendingKeys")
         }
         return state.reconcile(local, incoming)
     }

@@ -65,6 +65,28 @@ class PersonalDriveTest {
         } finally { directory.toFile().deleteRecursively() }
     }
 
+    @Test fun reconnectingLegacyProfileDoesNotResurrectRemotelyDeletedNote() {
+        val directory = Files.createTempDirectory("alter-drive-legacy")
+        try {
+            Store(directory).use { store ->
+                store.save(AlterCard(type = "note", rawInput = "Draft", processedContent = "Previous value"))
+                val key = store.driveTransaction("account") { records ->
+                    records.state.reconcile(records.snapshot(), emptyList())
+                    val wire = records.state.pending.objects().single().getString("key")
+                    records.state.acknowledged(records.state.pending)
+                    wire
+                }
+                store.driveTransaction("account") { records ->
+                    records.state.bindDriveProject(allowCopy = true)
+                    val deletion = JSONObject().put("key", key).put("actor", "phone").put("n", 2).put("data", JSONObject.NULL)
+                    records.apply(records.reconcile(listOf(deletion)))
+                    assertEquals(0, records.state.pending.length())
+                }
+                assertTrue(store.cards().isEmpty())
+            }
+        } finally { directory.toFile().deleteRecursively() }
+    }
+
     @Test fun deletedSyncedIdentitiesSurviveRestart() {
         val dir = Files.createTempDirectory("alter-drive-identities")
         val card = org.json.JSONObject().put("type", "note").put("rawInput", "Portable note")
