@@ -5,6 +5,33 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class PersonalDriveTest {
+    @Test fun deletedSyncedIdentitiesSurviveRestart() {
+        val dir = Files.createTempDirectory("alter-drive-identities")
+        val card = org.json.JSONObject().put("type", "note").put("rawInput", "Portable note")
+            .put("processedContent", "First version").put("isDeleted", false).put("timestamp", 1L)
+        try {
+            val deletedThread = Store(dir).use { store ->
+                store.driveTransaction("account") { records ->
+                    records.apply(mapOf("thread/from-phone" to org.json.JSONObject().put("title", "Empty chat"),
+                        "card/from-phone" to card))
+                }
+                val id = store.threads().single().id
+                store.deleteThread(id)
+                store.driveTransaction("account") { records -> records.apply(mapOf("card/from-phone" to null)) }
+                id
+            }
+            Store(dir).use { store ->
+                val newThread = store.addMessage(null, "user", "New conversation")
+                assertNotEquals(deletedThread, newThread)
+                store.driveTransaction("account") { records ->
+                    assertNotEquals("from-phone", records.state.ids.wire("thread", newThread.toString()))
+                    records.apply(mapOf("card/from-phone" to card.put("processedContent", "Later edit")))
+                }
+                assertEquals("Later edit", store.cards().single().processedContent)
+            }
+        } finally { dir.toFile().deleteRecursively() }
+    }
+
     @Test fun divergentOfflineCardEditsKeepBothVersionsAfterRetry() {
         fun record(text: String) = org.json.JSONObject().put("rawInput", "Draft").put("processedContent", text)
         val key = "card/example"
@@ -55,11 +82,12 @@ class PersonalDriveTest {
                     store.deleteThread(thread.id); sync()
                 }
                 else -> {
-                    store.save(AlterCard(type="note",rawInput="From PC",processedContent="Hello")); sync()
+                    store.save(AlterCard(type="note",rawInput="From PC",processedContent="Hello",source="Chat draft")); sync()
                     Store(root.resolve("two")).use { second ->
                         val other = PersonalDrive(second)
                         other.exchange("fixture-account","fixture",endpoint)
                         val card = second.cards().single()
+                        assertEquals("Chat draft", card.source)
                         second.save(card.copy(processedContent="Another PC")); other.exchange("fixture-account","fixture",endpoint)
                         sync(); assertEquals("Another PC",store.cards().single().processedContent)
                         assertFails { other.exchange("wrong-account","fixture",endpoint) }

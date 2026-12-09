@@ -25,6 +25,8 @@ internal class WindowsDriveRecords(private val db: Connection, val state: SyncSt
                 data.put("type", rows.getString("type")).put("rawInput", rows.getString("rawInput"))
                     .put("processedContent", rows.getString("processedContent")).put("timestamp", rows.getLong("timestamp"))
                     .put("isDeleted", rows.getBoolean("isDeleted")).put("deletedTimestamp", rows.getObject("deletedTimestamp") ?: JSONObject.NULL)
+                val source = rows.getString("source")
+                if (source != "Local entry" || data.has("source")) data.put("source", source)
                 put(key, data)
             } }
             sql.executeQuery("""SELECT m.threadId, (SELECT first.text FROM messages first WHERE first.threadId=m.threadId ORDER BY first.timestamp,first.id LIMIT 1) AS title,
@@ -66,10 +68,13 @@ internal class WindowsDriveRecords(private val db: Connection, val state: SyncSt
                         execute("DELETE FROM cards WHERE id=?", id)
                         continue
                     }
-                    val fields = arrayOf(data.getString("type"), data.getString("rawInput"), data.getString("processedContent"),
-                        data.getLong("timestamp"), data.getBoolean("isDeleted"), if (data.isNull("deletedTimestamp")) null else data.getLong("deletedTimestamp"))
-                    val local = if (id == null) insert("INSERT INTO cards(type,rawInput,processedContent,timestamp,isDeleted,deletedTimestamp) VALUES(?,?,?,?,?,?) RETURNING id", *fields)
-                    else { execute("UPDATE cards SET type=?,rawInput=?,processedContent=?,timestamp=?,isDeleted=?,deletedTimestamp=? WHERE id=?", *fields, id); id }
+                    val fields = arrayOf<Any?>(data.getString("type"), data.getString("rawInput"), data.getString("processedContent"),
+                        data.getLong("timestamp"), data.getBoolean("isDeleted"), if (data.isNull("deletedTimestamp")) null else data.getLong("deletedTimestamp"),
+                        data.optString("source", "Local entry"))
+                    val local = insert("""INSERT INTO cards(id,type,rawInput,processedContent,timestamp,isDeleted,deletedTimestamp,source)
+                        VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET type=excluded.type,rawInput=excluded.rawInput,
+                        processedContent=excluded.processedContent,timestamp=excluded.timestamp,isDeleted=excluded.isDeleted,
+                        deletedTimestamp=excluded.deletedTimestamp,source=excluded.source RETURNING id""", id, *fields)
                     execute("INSERT OR REPLACE INTO drive_cards VALUES(?,?)", local, data.toString())
                     state.ids.bind(kind, local.toString(), wire)
                 }
@@ -78,9 +83,7 @@ internal class WindowsDriveRecords(private val db: Connection, val state: SyncSt
                         execute("DELETE FROM messages WHERE threadId=?", id); execute("DELETE FROM thread_options WHERE threadId=?", id)
                         execute("DELETE FROM drive_threads WHERE id=?", id); continue
                     }
-                    val local = id ?: db.createStatement().use { sql -> sql.executeQuery("""SELECT 1+max(
-                        coalesce((SELECT max(threadId) FROM messages),0),coalesce((SELECT max(id) FROM drive_threads),0),
-                        coalesce((SELECT seq FROM sqlite_sequence WHERE name='messages'),0))""").use { it.next(); it.getLong(1) } }
+                    val local = id ?: db.allocateThreadId()
                     execute("INSERT OR REPLACE INTO drive_threads(id,title) VALUES(?,?)",local,data.getString("title"))
                     execute("INSERT OR REPLACE INTO thread_options VALUES(?,?,?)", local, data.optBoolean("favorite"), data.optBoolean("archived"))
                     state.ids.bind(kind, local.toString(), wire)

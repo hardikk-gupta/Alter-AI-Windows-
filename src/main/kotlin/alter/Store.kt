@@ -14,6 +14,22 @@ fun defaultDataDirectory(): Path = System.getProperty("alter.dataDir")?.let(Path
 
 data class ChatThread(val id: Long, val title: String, val favorite: Boolean, val archived: Boolean)
 
+// An empty chat can arrive before any message, and its sync mapping survives deletion.
+internal fun java.sql.Connection.allocateThreadId(): Long = createStatement().use { statement ->
+    statement.executeQuery("""INSERT INTO settings(name,value)
+        SELECT 'lastAllocatedThread', 1 + max(
+            coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE name='lastAllocatedThread'),
+                (SELECT max(CAST(substr(key,8) AS INTEGER)) FROM json_each(
+                    (SELECT value FROM settings WHERE name='personalDriveState'), '$.ids') WHERE key LIKE 'thread/%'), 0),
+            coalesce((SELECT max(threadId) FROM messages),0),
+            coalesce((SELECT max(id) FROM drive_threads),0),
+            coalesce((SELECT seq FROM sqlite_sequence WHERE name='messages'),0))
+        ON CONFLICT(name) DO UPDATE SET value=excluded.value RETURNING value""").use { rows ->
+        check(rows.next())
+        rows.getLong(1)
+    }
+}
+
 class Store(private val directory: Path) : AutoCloseable {
     private val db = run {
         Files.createDirectories(directory)
@@ -275,10 +291,10 @@ class Store(private val directory: Path) : AutoCloseable {
 
     @Synchronized fun addMessage(threadId: Long?, sender: String, text: String): Long {
         require(sender in setOf("user", "assistant", "action"))
+        val id = threadId ?: db.allocateThreadId()
         return db.prepareStatement("""INSERT INTO messages(threadId,sender,text,timestamp)
-            VALUES(coalesce(?,1+max(coalesce((SELECT seq FROM sqlite_sequence WHERE name='messages'),0),
-                coalesce((SELECT max(threadId) FROM messages),0),coalesce((SELECT max(id) FROM drive_threads),0))),?,?,?) RETURNING threadId""").use { s ->
-            s.setObject(1, threadId); s.setString(2, sender); s.setString(3, text); s.setLong(4, System.currentTimeMillis())
+            VALUES(?,?,?,?) RETURNING threadId""").use { s ->
+            s.setLong(1, id); s.setString(2, sender); s.setString(3, text); s.setLong(4, System.currentTimeMillis())
             s.executeQuery().use { it.next(); it.getLong(1) }
         }
     }
