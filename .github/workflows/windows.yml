@@ -1,139 +1,43 @@
-name: Desktop source checks
-on: [push, pull_request, workflow_dispatch]
+name: Verify and stage Alter 0.2.6 MSI
+on:
+  push:
+    branches: [codex/publish-windows-v0.2.6]
 permissions:
-  contents: read
   actions: read
+  contents: write
 jobs:
-  desktop:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  verify-and-stage:
+    runs-on: windows-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@v4
         with:
-          distribution: temurin
-          java-version: '21'
-      - name: Linux source checks
-        if: runner.os == 'Linux'
-        run: ./gradlew test
-      - name: Windows checks
-        if: runner.os == 'Windows'
-        run: .\gradlew.bat test
-      - name: Restore pinned Windows inference runtimes
-        if: runner.os == 'Windows'
-        id: engines
-        uses: actions/cache/restore@v5
-        with:
-          path: build/package-resources/windows/native
-          key: windows-x64-engines-${{ hashFiles('scripts/build_native_windows.ps1') }}
-      - name: Build verified Windows inference runtimes
-        if: runner.os == 'Windows' && steps.engines.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: .\scripts\build_native_windows.ps1
-      - name: Cache built Windows inference runtimes
-        if: runner.os == 'Windows' && steps.engines.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
-        with:
-          path: build/package-resources/windows/native
-          key: ${{ steps.engines.outputs.cache-primary-key }}
-      - name: Build and test Windows shortcut and credential helper
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          cmake -S packaging/windows-helper -B build/windows-helper
-          if ($LASTEXITCODE) { throw "Could not configure helper" }
-          cmake --build build/windows-helper --config Release
-          if ($LASTEXITCODE) { throw "Could not build helper" }
-          $helper = "build/windows-helper/Release/alter-windows.exe"
-          $fixture = "alter-test-key"
-          $fixture | & $helper save 9999
-          if ($LASTEXITCODE -or ((& $helper load 9999).Trim() -ne $fixture)) { throw "Credential round-trip failed" }
-          & $helper forget 9999
-          if ($LASTEXITCODE) { throw "Could not remove test credential" }
-          $driveTarget = "drive-" + ("1" * 64)
-          $fixture | & $helper save $driveTarget
-          if ($LASTEXITCODE -or ((& $helper load $driveTarget).Trim() -ne $fixture)) { throw "Drive credential round-trip failed" }
-          & $helper forget $driveTarget
-          if ($LASTEXITCODE) { throw "Could not remove the test Drive credential" }
-          ./scripts/test_window_controls.ps1 -Helper $helper
-          Copy-Item $helper build/package-resources/windows/native/
-      - name: Package and verify Windows installer
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID }}
-          ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_SECRET }}
-        run: |
-          if ($env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID -and $env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_SECRET) {
-            if ($env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID -cnotmatch '^1044495271078-[a-z0-9]+\.apps\.googleusercontent\.com$') {
-              throw "Windows Drive sync requires a Desktop app OAuth client in Google Cloud project 1044495271078."
-            }
-            $installed = @{ client_id = $env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_ID; client_secret = $env:ALTER_BUNDLE_GOOGLE_DESKTOP_CLIENT_SECRET }
-            @{ installed = $installed } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM build/package-resources/windows/desktop-oauth.json
-          }
-          .\gradlew.bat createDistributable packageMsi *> installer-build.log
-          if ($LASTEXITCODE -ne 0) {
-            $tail = (Get-Content installer-build.log -Tail 45) -join '%0A'
-            Write-Host "::error title=MSI packaging failed::$tail"
-            throw "MSI packaging failed"
-          }
-          Get-Content installer-build.log -Tail 15
-          try { .\scripts\verify_windows_installer.ps1 }
-          catch {
-            Write-Host "::error title=MSI verification failed::$($_.Exception.Message)"
-            throw
-          }
-      - name: Install Alter and verify Start menu and workspace upgrade
-        if: runner.os == 'Windows'
+          persist-credentials: false
+      - name: Download the tested Windows build and verify its digest
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./scripts/test_windows_upgrade.ps1
-      - name: Upload Windows screen preview
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v6
-        with:
-          name: Alter-Windows-Screen
-          path: build/screenshots/plugins.png
-          if-no-files-found: error
-      - name: Cache verified speech and text test weights
-        if: runner.os == 'Windows'
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/alter-test-models/models
-          key: alter-model-checks-${{ hashFiles('src/main/kotlin/alter/Models.kt') }}
-      - name: Exercise packaged chat, transcription and the Windows dictation shortcut
-        if: runner.os == 'Windows'
-        shell: pwsh
         run: |
-          $env:ALTER_CHECK_PACKAGED_CHAT = "1"
-          $env:ALTER_TEST_MODEL_CACHE = Join-Path $env:RUNNER_TEMP "alter-test-models"
-          $env:ALTER_NATIVE_DIR = (Resolve-Path "build/compose/binaries/main/app/Alter/app/resources/native").Path
-          .\gradlew.bat test --tests alter.PackagedChatTest
-          if ($LASTEXITCODE -ne 0) {
-            $report = [xml](Get-Content "build/test-results/test/TEST-alter.PackagedChatTest.xml" -Raw)
-            throw (($report.SelectNodes('//testcase/failure | //testcase/error') | ForEach-Object { "$($_.ParentNode.name) $($_.message)" }) -join ' / ')
-          }
-      - name: Upload packaged model measurement
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v6
-        with:
-          name: Alter-Windows-Model-Benchmark
-          path: build/reports/packaged-model-benchmarks/*.json
-          if-no-files-found: error
-      - name: Upload Windows installer
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v6
-        with:
-          name: Alter-Windows-Installer
-          path: build/compose/binaries/main/msi/*.msi
-          if-no-files-found: error
-      - name: Upload runnable Windows app
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v6
-        with:
-          name: Alter-Windows
-          path: build/compose/binaries/main/app/Alter/
-          if-no-files-found: error
+          $ErrorActionPreference = 'Stop'
+          curl.exe --fail --silent --show-error --retry 2 --location -H "Authorization: Bearer $env:GH_TOKEN" "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/16298428298/zip" -o package.zip
+          if ($LASTEXITCODE) { throw 'Installer artifact download failed.' }
+          $expected = '8aec8360ef41cf2dc7ef3dd623c568b7cf497b5a2b179edbed4158ea412e11fc'
+          if ((Get-FileHash package.zip -Algorithm SHA256).Hash -ne $expected) { throw 'Installer artifact digest did not match the successful build.' }
+          Expand-Archive -LiteralPath package.zip -DestinationPath package
+          $installers = @(Get-ChildItem -Path package -Filter '*.msi' -File -Recurse)
+          if ($installers.Count -ne 1) { throw 'Expected a single installer.' }
+          Copy-Item -LiteralPath $installers[0].FullName -Destination Alter-Setup.msi
+          (Get-FileHash Alter-Setup.msi -Algorithm SHA256).Hash
+      - name: Verify installation, Installed apps registration, Start menu and uninstall
+        shell: pwsh
+        run: ./scripts/verify_release_registration.ps1 -InstallerPath Alter-Setup.msi
+      - name: Attach verified installer to the release draft
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $draft = gh api "repos/$env:GITHUB_REPOSITORY/releases/475380785" | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$draft.draft -or $draft.tag_name -ne 'v0.2.6' -or $draft.target_commitish -ne 'f328dc357ce24509159367dde7c163a6bc3be2ab') { throw 'Expected the pinned 0.2.6 draft.' }
+          gh release upload v0.2.6 Alter-Setup.msi --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE) { throw 'Unable to stage the release installer.' }
