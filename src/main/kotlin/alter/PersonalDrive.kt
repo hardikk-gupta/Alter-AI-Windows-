@@ -22,8 +22,10 @@ internal class PersonalDrive(private val store: Store) {
     val revision = MutableStateFlow(0L)
     private var grant: JSONObject? = null
 
-    fun configured() = !System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_ID").isNullOrBlank() &&
+    private val packagedClient = File(System.getProperty("java.home")).parentFile.resolve("app/resources/desktop-oauth.json")
+    private fun environmentConfigured() = !System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_ID").isNullOrBlank() &&
         !System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_SECRET").isNullOrBlank()
+    fun configured() = packagedClient.isFile || environmentConfigured()
 
     private suspend fun run(action: suspend () -> Unit) = mutex.withLock {
         busy.value = true
@@ -33,10 +35,11 @@ internal class PersonalDrive(private val store: Store) {
         finally { busy.value = false }
     }
     suspend fun connect(config: File? = null) = run {
-        val client = if (config == null) GoogleDesktopClient(System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_ID").orEmpty(),System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_SECRET").orEmpty())
+        val clientFile = config ?: packagedClient.takeIf { it.isFile }
+        val client = if (clientFile == null) GoogleDesktopClient(System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_ID").orEmpty(),System.getenv("ALTER_GOOGLE_DESKTOP_CLIENT_SECRET").orEmpty())
         else {
-            require(config.length() in 1..65536)
-            val installed = JSONObject(config.readText()).getJSONObject("installed")
+            require(clientFile.length() in 1..65536)
+            val installed = JSONObject(clientFile.readText()).getJSONObject("installed")
             GoogleDesktopClient(installed.getString("client_id"), installed.getString("client_secret"))
         }
         status.value = "Waiting for Google sign-in…"
